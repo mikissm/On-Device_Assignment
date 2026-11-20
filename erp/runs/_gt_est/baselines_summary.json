@@ -1,0 +1,112 @@
+[
+  {
+    "variant": "gt_est",
+    "set": "t01",
+    "render_sec": 1.22,
+    "hfov_used": 72.08,
+    "psnr": 30.162,
+    "lpips": 0.0341,
+    "tilt_deg": 0.002,
+    "score": 84.49,
+    "seam_ratio": 0.482
+  },
+  {
+    "variant": "gt_est",
+    "set": "t02",
+    "render_sec": 0.39,
+    "hfov_used": 73.79,
+    "psnr": 32.653,
+    "lpips": 0.0287,
+    "tilt_deg": 0.0,
+    "score": 91.26,
+    "seam_ratio": 2.407
+  },
+  {
+    "variant": "gt_est",
+    "set": "t03",
+    "render_sec": 0.41,
+    "hfov_used": 73.28,
+    "psnr": 41.629,
+    "lpips": 0.0164,
+    "tilt_deg": 0.003,
+    "score": 98.36,
+    "seam_ratio": 0.671
+  },
+  {
+    "variant": "gt_est",
+    "set": "t04",
+    "render_sec": 0.49,
+    "hfov_used": 72.65,
+    "psnr": 44.053,
+    "lpips": 0.0221,
+    "tilt_deg": 0.001,
+    "score": 97.79,
+    "seam_ratio": 0.98
+  },
+  {
+    "variant": "gt_est",
+    "set": "t05",
+    "render_sec": 0.43,
+    "hfov_used": 76.65,
+    "psnr": 42.171,
+    "lpips": 0.0183,
+    "tilt_deg": 0.003,
+    "score": 98.17,
+    "seam_ratio": 0.895
+  },
+  {
+    "variant": "gt_est",
+    "set": "t06",
+    "render_sec": 0.42,
+    "hfov_used": 75.0,
+    "psnr": 42.102,
+    "lpips": 0.0208,
+    "tilt_deg": 0.002,
+    "score": 97.92,
+    "seam_ratio": 2.542
+  },
+  {
+    "variant": "gt_est",
+    "set": "t07",
+    "render_sec": 0.43,
+    "hfov_used": 76.08,
+    "psnr": 37.28,
+    "lpips": 0.013,
+    "tilt_deg": 0.003,
+    "score": 98.7,
+    "seam_ratio": 1.827
+  },
+  {
+    "variant": "gt_est",
+    "set": "t08",
+    "render_sec": 0.43,
+    "hfov_used": 76.07,
+    "psnr": 44.344,
+    "lpips": 0.0135,
+    "tilt_deg": 0.003,
+    "score": 98.65,
+    "seam_ratio": 4.645
+  },
+  {
+    "variant": "gt_est",
+    "set": "t09",
+    "render_sec": 0.4,
+    "hfov_used": 73.63,
+    "psnr": 45.91,
+    "lpips": 0.0219,
+    "tilt_deg": 0.004,
+    "score": 97.81,
+    "seam_ratio": 1.178
+  },
+  {
+    "variant": "gt_est",
+    "set": "t10",
+    "render_sec": 0.44,
+    "hfov_used": 74.68,
+    "psnr": 40.751,
+    "lpips": 0.0145,
+    "tilt_deg": 0.002,
+    "score": 98.55,
+    "seam_ratio": 1.225
+  }
+]

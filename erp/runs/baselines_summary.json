@@ -1,0 +1,13 @@
+[
+  {
+    "variant": "gt_oracle",
+    "set": "t01",
+    "render_sec": 0.54,
+    "hfov_used": 72.08,
+    "psnr": 32.244,
+    "lpips": 0.0326,
+    "tilt_deg": 0.005,
+    "score": 89.85,
+    "seam_ratio": 0.529
+  }
+]
