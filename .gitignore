@@ -1,0 +1,11 @@
+# 제공 데이터(챌린지 외 사용·외부 공개 금지)와 그 파생물
+erp/data/
+erp/runs/
+erp/runs_*.log
+erp/smoke_result.json
+# 환경·가중치·서드파티
+erp/.venv/
+erp/models/torch_home/
+erp/third_party/
+__pycache__/
+*.pyc
