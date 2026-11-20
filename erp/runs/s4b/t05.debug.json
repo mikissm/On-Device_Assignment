@@ -1,0 +1,105 @@
+{
+ "names": [
+  "1d47.jpg",
+  "2985.jpg",
+  "2baa.jpg",
+  "31ba.jpg",
+  "4985.jpg",
+  "52e5.jpg",
+  "5707.jpg",
+  "57e8.jpg",
+  "6c27.jpg",
+  "7f06.jpg",
+  "7f28.jpg",
+  "80a6.jpg",
+  "85ca.jpg",
+  "a36b.jpg",
+  "a3af.jpg",
+  "aaf2.jpg",
+  "b77a.jpg",
+  "b78b.jpg",
+  "c665.jpg",
+  "d5a5.jpg",
+  "daf7.jpg",
+  "f1cb.jpg",
+  "f42d.jpg",
+  "f9fa.jpg"
+ ],
+ "hfov_coarse": 76,
+ "hfov_scores": {
+  "72": 2316,
+  "73": 2467,
+  "74": 2564,
+  "75": 2587,
+  "76": 2589,
+  "77": 2589
+ },
+ "n_edges": 42,
+ "components": [
+  22
+ ],
+ "timing": {
+  "load": 0.054,
+  "sift": 1.354,
+  "match": 0.486,
+  "ransac": 0.962,
+  "init": 0.0,
+  "assign": 0.14,
+  "ba": 0.327,
+  "place": 1.198,
+  "render": 0.43,
+  "write": 0.055
+ },
+ "registered": 22,
+ "unregistered": [
+  "c665.jpg",
+  "f42d.jpg"
+ ],
+ "assignment": {
+  "1d47.jpg": 2,
+  "2985.jpg": 17,
+  "2baa.jpg": 16,
+  "31ba.jpg": 8,
+  "4985.jpg": 0,
+  "52e5.jpg": 1,
+  "5707.jpg": 3,
+  "57e8.jpg": 13,
+  "6c27.jpg": 19,
+  "7f06.jpg": 23,
+  "7f28.jpg": 14,
+  "80a6.jpg": 11,
+  "85ca.jpg": 20,
+  "a36b.jpg": 7,
+  "a3af.jpg": 18,
+  "aaf2.jpg": 5,
+  "b77a.jpg": 15,
+  "b78b.jpg": 6,
+  "d5a5.jpg": 10,
+  "daf7.jpg": 9,
+  "f1cb.jpg": 21,
+  "f9fa.jpg": 4
+ },
+ "hfov_est": 76.66204329236948,
+ "ba": {
+  "cost": 1281.4409975411418,
+  "nfev": 11,
+  "matches": 2382,
+  "pruned_edges": 0
+ },
+ "level_correction_deg": 0.33395686693449905,
+ "placement": {
+  "placed": [
+   {
+    "image": "c665.jpg",
+    "slot": 22,
+    "cost": 0.5398
+   },
+   {
+    "image": "f42d.jpg",
+    "slot": 12,
+    "cost": 0.1039
+   }
+  ]
+ },
+ "total_sec": 5.006
+}

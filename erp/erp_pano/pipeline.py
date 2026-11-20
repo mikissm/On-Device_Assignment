@@ -67,6 +67,41 @@ def match_all(descs, min_raw=12, ratio=0.8, device="cuda"):
     return out
 
 
+# ------------------------------------------------------------------ SuperPoint + LightGlue (S3)
+@torch.inference_mode()
+def extract_superpoint(imgs, max_kp=2048, device="cuda"):
+    from lightglue import SuperPoint
+    from lightglue.utils import numpy_image_to_torch
+    ext = SuperPoint(max_num_keypoints=max_kp).eval().to(device)
+    kps, feats = [], []
+    for im in imgs:
+        t = numpy_image_to_torch(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)).to(device)
+        with torch.autocast("cuda", dtype=torch.float16):
+            f = ext.extract(t)
+        feats.append(f)
+        kps.append(f["keypoints"][0].float().cpu().numpy())
+    return kps, feats
+
+
+@torch.inference_mode()
+def match_lightglue(feats, min_raw=12, device="cuda"):
+    from lightglue import LightGlue
+    mt = LightGlue(features="superpoint").eval().to(device)
+    out = {}
+    n = len(feats)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if feats[i]["keypoints"].shape[1] < 8 or feats[j]["keypoints"].shape[1] < 8:
+                continue
+            with torch.autocast("cuda", dtype=torch.float16):
+                o = mt({"image0": feats[i], "image1": feats[j]})
+            m = o["matches"][0]
+            if len(m) >= min_raw:
+                m = m.cpu().numpy()
+                out[(i, j)] = (m[:, 0], m[:, 1])
+    return out
+
+
 # ------------------------------------------------------------------ 기하
 def pix_to_rays(p, f, cx, cy):
     r = np.stack([(p[:, 0] - cx) / f, -(p[:, 1] - cy) / f, np.ones(len(p))], 1)
@@ -240,6 +275,8 @@ def bundle_adjust(Rw0, reg, edges, asg, imshape, hfov0, kps, sigma_scale=10.0, m
             sel = rng.choice(sel, max_per_edge, replace=False)
         EI.append(np.full(len(sel), idx_of[i])); EJ.append(np.full(len(sel), idx_of[j]))
         PI.append(kps[i][qi[sel]]); PJ.append(kps[j][qj[sel]])
+    EKEY = [k for k, v in edges.items() if k[0] in idx_of and k[1] in idx_of]
+    EID = np.concatenate([np.full(len(a_), n_) for n_, a_ in enumerate(EI)])
     EI, EJ = np.concatenate(EI), np.concatenate(EJ)
     PI, PJ = np.concatenate(PI).astype(np.float64), np.concatenate(PJ).astype(np.float64)
     M = len(EI)
@@ -253,7 +290,7 @@ def bundle_adjust(Rw0, reg, edges, asg, imshape, hfov0, kps, sigma_scale=10.0, m
         a = np.stack([(P[:, 0] - cx) / f, -(P[:, 1] - cy) / f, np.ones(len(P))], 1)
         a /= np.linalg.norm(a, axis=1, keepdims=True)
         p = np.einsum("mij,mj->mi", np.swapaxes(Rs[ej], 1, 2) @ Rs[ei], a)
-        z = np.clip(p[:, 2], 1e-6, None)
+        z = np.clip(p[:, 2], 0.05, None)  # 카메라 뒤쪽 점의 잔차가 폭발하지 않도록 상한
         return np.stack([f * p[:, 0] / z + cx, cy - f * p[:, 1] / z], 1)
 
     def resid(x):
@@ -293,7 +330,11 @@ def bundle_adjust(Rw0, reg, edges, asg, imshape, hfov0, kps, sigma_scale=10.0, m
     sol = least_squares(resid, x0, jac_sparsity=S, bounds=(lo, hi), loss="soft_l1", f_scale=2.0,
                         x_scale="jac", max_nfev=60)
     Rs = rots(sol.x)
-    return {i: Rs[idx_of[i]] for i in reg}, float(sol.x[-1]), {"cost": float(sol.cost), "nfev": int(sol.nfev), "matches": int(M)}
+    f, cx, cy = intrinsics(w, h, sol.x[-1])
+    err = np.linalg.norm(proj(Rs, EI, EJ, PI, f, cx, cy) - PJ, axis=1)
+    edge_med = {EKEY[e]: float(np.median(err[EID == e])) for e in range(len(EKEY))}
+    return ({i: Rs[idx_of[i]] for i in reg}, float(sol.x[-1]),
+            {"cost": float(sol.cost), "nfev": int(sol.nfev), "matches": int(M), "edge_med": edge_med})
 
 
 def level_by_pattern(Rw, asg):
@@ -310,7 +351,7 @@ def level_by_pattern(Rw, asg):
 
 
 # ------------------------------------------------------------------ 전체
-def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, log=print):
+def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, place=True, matcher="sift", log=print):
     T = {}
     t0 = time.perf_counter()
 
@@ -322,10 +363,16 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, log
     n = len(imgs)
     h, w = imgs[0].shape[:2]
     tick("load")
-    kps, descs = extract_sift(imgs)
-    tick("sift")
-    matches = match_all(descs)
-    tick("match")
+    if matcher == "lightglue":
+        kps, feats = extract_superpoint(imgs)
+        tick("superpoint")
+        matches = match_lightglue(feats)
+        tick("lightglue")
+    else:
+        kps, descs = extract_sift(imgs)
+        tick("sift")
+        matches = match_all(descs)
+        tick("match")
     res = pairwise_rotations(kps, matches, (h, w), hfov_grid)
     hf, hscores = best_hfov(res, min_inl)
     tick("ransac")
@@ -342,13 +389,30 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, log
     reg = sorted(i for i in comp if i in asg)
     Rw0 = {i: G @ Rloc[i] for i in reg}
     Rw, hfov, ba = bundle_adjust(Rw0, reg, edges, asg, (h, w), hf, kps)
+    bad = [k for k, v in ba["edge_med"].items() if v > 4.0]
+    n_pruned = 0
+    if bad:
+        edges = {k: v for k, v in edges.items() if k not in set(bad)}
+        n_pruned = len(bad)
+        Rw, hfov, ba = bundle_adjust(Rw, reg, edges, asg, (h, w), hfov, kps)
+    ba.pop("edge_med", None)
+    ba["pruned_edges"] = n_pruned
     tick("ba")
     Rw, corr = level_by_pattern(Rw, asg)
     info.update({"registered": len(reg), "unregistered": [names[i] for i in range(n) if i not in reg],
                  "assignment": {names[i]: int(asg[i]) for i in reg}, "hfov_est": hfov, "ba": ba,
                  "level_correction_deg": corr})
-    imgs_r = [imgs[i] for i in reg]
-    Rs = [Rw[i] for i in reg]
+    reg_all = list(reg)
+    if place:
+        from .place import place_unregistered
+        add, add_slot, pinfo = place_unregistered(imgs, names, reg, Rw, asg, hfov)
+        tick("place")
+        info["placement"] = pinfo
+        for i, R in add.items():
+            Rw[i] = R
+            reg_all.append(i)
+    imgs_r = [imgs[i] for i in reg_all]
+    Rs = [Rw[i] for i in reg_all]
     gains = estimate_gains(imgs_r, Rs, hfov)
     erp = render_erp(imgs_r, Rs, hfov, gains=gains)
     tick("render")

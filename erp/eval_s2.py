@@ -40,7 +40,7 @@ def score(sid):
     if not png.exists():
         return sid
     js = out / f"{sid}.json"
-    subprocess.run([sys.executable, str(DATA / "score.py"), "--set", str(DATA / "sets" / sid), "--pred", str(png),
+    subprocess.run([sys.executable, str(ROOT / "score_fast.py"), "--set", str(DATA / "sets" / sid), "--pred", str(png),
                     "--json", str(js)], capture_output=True)
     return sid
 

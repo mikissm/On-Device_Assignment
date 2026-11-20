@@ -8,3 +8,6 @@ erp/models/torch_home/
 erp/third_party/
 __pycache__/
 *.pyc
+# 수정 전(발산 버그 포함) 결과 이미지는 용량 때문에 제외
+erp/runs/s3/*.png
+erp/runs/s4a/*.png
