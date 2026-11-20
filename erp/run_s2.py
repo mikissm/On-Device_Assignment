@@ -1,0 +1,20 @@
+"""제출용 진입점: 사진 폴더 → ERP PNG. hidden/ 은 읽지 않는다.
+사용: python run_s2.py --images <dir> --out <png> [--debug <json>]
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from erp_pano.pipeline import run  # noqa: E402
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--images", required=True)
+ap.add_argument("--out", required=True)
+ap.add_argument("--debug", default=None)
+a = ap.parse_args()
+info = run(a.images, a.out)
+print(json.dumps({k: info[k] for k in ("registered", "hfov_est", "total_sec", "timing")}, ensure_ascii=False))
+if a.debug:
+    Path(a.debug).write_text(json.dumps(info, indent=1, ensure_ascii=False))
