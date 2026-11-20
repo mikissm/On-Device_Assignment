@@ -20,6 +20,9 @@ DOWN = 3          # 사진 축소 배율 (864x648 → 288x216)
 ERP_W = 1024      # 비교용 저해상도 ERP 폭
 MIN_OVERLAP = 2500
 PRIOR_W = 1.0     # 공칭 포즈 이탈 패널티 (rad² 당)
+HP_ERP = 14.0     # 고역 통과 시그마(ERP 화소). 조명·음영 같은 저주파 상관이 NCC 를 지배하는 것을 막는다
+HP_IMG = 19.0     # 같은 각도 크기의 사진 쪽 시그마 (사진 해상도가 ERP 보다 약 1.4배 조밀)
+HP = True
 
 
 def _small(img):
@@ -34,7 +37,12 @@ class Placer:
         comp, wsum = render_erp([_small(i) for i in imgs_reg], Rs_reg, hfov, out_w=ERP_W, return_parts=True)
         g = cv2.cvtColor(comp, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
         self.comp = torch.from_numpy(g).to(device)
-        self.mask = torch.from_numpy(wsum > 0.05).to(device)
+        m = (wsum > 0.05).astype(np.float32)
+        if HP:  # 마스크 경계 영향을 줄이기 위해 정규화 블러를 뺀다
+            bl = cv2.GaussianBlur(g * m, (0, 0), HP_ERP) / np.maximum(cv2.GaussianBlur(m, (0, 0), HP_ERP), 1e-3)
+            g = (g - bl) * m
+            self.comp = torch.from_numpy(g).to(device)
+        self.mask = torch.from_numpy(m > 0).to(device)
         H, W = g.shape
         self.dirs = torch.from_numpy(erp_dirs(W, H).reshape(-1, 3).astype(np.float32)).to(device)
         self.shape = (H, W)
@@ -45,6 +53,8 @@ class Placer:
         g = cv2.cvtColor(s, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
         g = g / vignette_map(w, h)  # 비네팅 보정
         g = cv2.GaussianBlur(g, (0, 0), 1.0)
+        if HP:
+            g = g - cv2.GaussianBlur(g, (0, 0), HP_IMG)
         return torch.from_numpy(g)[None, None].to(self.dev), (w, h)
 
     @torch.inference_mode()
@@ -72,7 +82,7 @@ class Placer:
         b = self.comp.reshape(-1)[idx]
         a = a - a.mean(); b = b - b.mean()
         sa, sb = a.std(), b.std()
-        if sa < 0.006 or sb < 0.006:
+        if sa < (0.002 if HP else 0.006) or sb < (0.002 if HP else 0.006):
             return 0.9 + prior  # 무늬가 없어 비교 불가
         ncc = float((a * b).mean() / (sa * sb + 1e-8))
         return 1.0 - ncc + prior
