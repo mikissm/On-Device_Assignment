@@ -1,4 +1,4 @@
-# 제공 데이터(챌린지 외 사용·외부 공개 금지)와 그 파생물
+# 제공 원본 데이터(챌린지 외 사용·외부 공개 금지, 팀 명단 포함)
 erp/data/
 erp/runs_*.log
 erp/smoke_result.json

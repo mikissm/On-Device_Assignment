@@ -138,7 +138,7 @@ erp/
   erp_pano/                   포즈 기반 ERP 합성기 (geom.py, render.py)
   run_baselines.py            정답/공칭 포즈 합성 + 공식 score.py 채점 (진단 전용)
   run_s2.py, eval_s2.py       S2 제출용 진입점 / 10세트 평가
-  runs/                       합성 결과·채점 JSON (저장소 제외)
+  runs/                       합성 결과 이미지·채점 JSON (비공개 저장소 전제로 포함)
   requirements.lock.txt       버전 고정 목록
 ```
 
