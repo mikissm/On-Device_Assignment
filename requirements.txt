@@ -1,0 +1,11 @@
+# Jetson ERP 로컬 개발 환경 (노트북, CUDA GPU). 2026-11-20 에 검증된 버전.
+# PyTorch/torchvision 은 CUDA 빌드가 필요해 setup.sh 가 --index-url 로 먼저 설치한다:
+#   torch==2.11.0 torchvision==0.26.0  (https://download.pytorch.org/whl/cu128)
+# LightGlue 는 공식 저장소(commit 5a650c444718caffc2669dc0094cde908f42dd73)를 setup.sh 가 설치한다.
+# Jetson(aarch64) 용 설치 절차는 별개이며 이 파일로 검증되지 않았다.
+numpy==2.5.4
+scipy==1.18.1
+opencv-python-headless==5.1.0.95
+scikit-image==0.26.0
+lpips==0.1.4
+kornia==0.9.2

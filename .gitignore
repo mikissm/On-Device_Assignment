@@ -11,3 +11,4 @@ __pycache__/
 # 수정 전(발산 버그 포함) 결과 이미지는 용량 때문에 제외
 erp/runs/s3/*.png
 erp/runs/s4a/*.png
+erp/runs/s3c/*.png

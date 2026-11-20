@@ -154,8 +154,16 @@ def pairwise_rotations(kps, matches, imshape, hfovs, thr_px=3.0, seed=0):
     return res
 
 
-def best_hfov(res, min_inl=15):
-    scores = {hf: sum(len(v[1]) for v in cur.values() if len(v[1]) >= min_inl) for hf, cur in res.items()}
+def edge_ok(key, v, matches, min_inl, min_ratio):
+    """간선 채택 조건: RANSAC 인라이어 수와 (인라이어 / 원 매칭) 비율.
+    진단 결과 틀린 간선은 비율이 낮다(LightGlue 맞는 간선 중앙 0.9, 틀린 간선 중앙 0.2)."""
+    n = len(v[1])
+    return n >= min_inl and n >= min_ratio * len(matches[key][0])
+
+
+def best_hfov(res, matches, min_inl=15, min_ratio=0.0):
+    scores = {hf: sum(len(v[1]) for k, v in cur.items() if edge_ok(k, v, matches, min_inl, min_ratio))
+              for hf, cur in res.items()}
     hf = max(scores, key=scores.get)
     return hf, scores
 
@@ -351,7 +359,7 @@ def level_by_pattern(Rw, asg):
 
 
 # ------------------------------------------------------------------ 전체
-def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, place=True, matcher="sift", log=print):
+def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, min_ratio=None, place=True, matcher="sift", log=print):
     T = {}
     t0 = time.perf_counter()
 
@@ -363,7 +371,27 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, pla
     n = len(imgs)
     h, w = imgs[0].shape[:2]
     tick("load")
-    if matcher == "lightglue":
+    if matcher == "hybrid":
+        # SIFT(무늬 없는 사진에서도 특징점이 많음, 정밀) + SuperPoint/LightGlue(정확한 대응) 매칭을 합친다
+        kp_s, descs = extract_sift(imgs)
+        tick("sift")
+        m_s = match_all(descs)
+        tick("match")
+        kp_l, feats = extract_superpoint(imgs)
+        tick("superpoint")
+        m_l = match_lightglue(feats)
+        tick("lightglue")
+        kps = [np.vstack([a_, b_]) for a_, b_ in zip(kp_s, kp_l)]
+        matches = {}
+        for key in set(m_s) | set(m_l):
+            i, j = key
+            qi, qj = [], []
+            if key in m_s:
+                qi.append(m_s[key][0]); qj.append(m_s[key][1])
+            if key in m_l:
+                qi.append(m_l[key][0] + len(kp_s[i])); qj.append(m_l[key][1] + len(kp_s[j]))
+            matches[key] = (np.concatenate(qi), np.concatenate(qj))
+    elif matcher == "lightglue":
         kps, feats = extract_superpoint(imgs)
         tick("superpoint")
         matches = match_lightglue(feats)
@@ -374,9 +402,11 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, pla
         matches = match_all(descs)
         tick("match")
     res = pairwise_rotations(kps, matches, (h, w), hfov_grid)
-    hf, hscores = best_hfov(res, min_inl)
+    if min_ratio is None:
+        min_ratio = {"lightglue": 0.5, "hybrid": 0.3}.get(matcher, 0.0)  # LightGlue/하이브리드만 비율 검증 (SIFT 는 맞는 간선도 비율이 낮음)
+    hf, hscores = best_hfov(res, matches, min_inl, min_ratio)
     tick("ransac")
-    edges = {k: v for k, v in res[hf].items() if len(v[1]) >= min_inl}
+    edges = {k: v for k, v in res[hf].items() if edge_ok(k, v, matches, min_inl, min_ratio)}
     Rloc, comps = init_rotations(edges, n)
     comp = comps[0] if comps else []
     info = {"names": names, "hfov_coarse": hf, "hfov_scores": {str(k): v for k, v in hscores.items()},
@@ -411,6 +441,12 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, pla
         for i, R in add.items():
             Rw[i] = R
             reg_all.append(i)
+    info["poses"] = {names[i]: np.asarray(Rw[i]).tolist() for i in reg_all}  # 진단용(정답 대조)
+    slotR_, _ = slot_poses()
+    info["slot_dev_deg"] = {names[i]: round(float(np.degrees(np.arccos(np.clip(Rw[i][:, 2] @ slotR_[asg[i]][:, 2], -1, 1)))
+                                                  if asg[i] in POLAR else
+                                                  np.linalg.norm(Rot.from_matrix(slotR_[asg[i]].T @ Rw[i]).as_rotvec()) * 180 / np.pi), 2)
+                            for i in reg}
     imgs_r = [imgs[i] for i in reg_all]
     Rs = [Rw[i] for i in reg_all]
     gains = estimate_gains(imgs_r, Rs, hfov)
