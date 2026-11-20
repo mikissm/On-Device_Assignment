@@ -48,13 +48,16 @@ class Placer:
         return torch.from_numpy(g)[None, None].to(self.dev), (w, h)
 
     @torch.inference_mode()
-    def ncc_cost(self, gray_t, wh, R, R_nom):
+    def ncc_cost(self, gray_t, wh, R, R_nom, polar=False):
         w, h = wh
         f, cx, cy = intrinsics(w, h, self.hfov)
         Rt = torch.as_tensor(R, dtype=torch.float32, device=self.dev)
         x, y, valid = _project(self.dirs, Rt, f, cx, cy, w, h)
         idx = valid.nonzero(as_tuple=True)[0]
-        ang = float(np.linalg.norm(Rot.from_matrix(R_nom.T @ R).as_rotvec()))
+        if polar:  # 극점(천장/바닥) 슬롯: 광축 둘레 회전(yaw)은 원래 자유 → 광축 방향(기울기)에만 벌점
+            ang = float(np.arccos(np.clip(R_nom[:, 2] @ R[:, 2], -1.0, 1.0)))
+        else:
+            ang = float(np.linalg.norm(Rot.from_matrix(R_nom.T @ R).as_rotvec()))
         prior = PRIOR_W * ang ** 2
         if idx.numel() == 0:
             return 1.0 + prior
@@ -82,7 +85,7 @@ class Placer:
                 return R_nom @ Rot.from_euler("zxy", [p[0], p[1], p[2]]).as_matrix()
             return R_nom @ Rot.from_rotvec(p).as_matrix()
 
-        cost = lambda p: self.ncc_cost(gray_t, wh, pose(p), R_nom)
+        cost = lambda p: self.ncc_cost(gray_t, wh, pose(p), R_nom, polar)
         best = (np.inf, None)
         if polar:
             cands = [(np.radians(phi), np.radians(a), np.radians(b))

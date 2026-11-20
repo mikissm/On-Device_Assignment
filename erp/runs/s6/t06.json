@@ -1,0 +1,51 @@
+{
+  "pred": "runs/s6/t06.png",
+  "set": "/home/ssm/On-Device_Assignment-q/erp/data/Jetson ERP/sets/t06",
+  "size_ok": true,
+  "align_yaw_deg": 359.93,
+  "align_pitch_deg": -0.203,
+  "align_roll_deg": -0.273,
+  "align_ncc": 0.9997,
+  "tilt_deg": 0.341,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0,
+    0.9934,
+    1.0006
+  ],
+  "seam_ratio": 2.601,
+  "seam_hint_ok": false,
+  "psnr": 39.423,
+  "lpips": 0.0205,
+  "ssim_ref": 0.9824,
+  "faces": {
+    "front": {
+      "psnr": 41.15,
+      "lpips": 0.016
+    },
+    "right": {
+      "psnr": 40.2,
+      "lpips": 0.0176
+    },
+    "back": {
+      "psnr": 38.17,
+      "lpips": 0.023
+    },
+    "left": {
+      "psnr": 42.91,
+      "lpips": 0.033
+    },
+    "top": {
+      "psnr": 40.97,
+      "lpips": 0.0082
+    },
+    "bottom": {
+      "psnr": 35.68,
+      "lpips": 0.0268
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 47.95,
+  "score": 97.95
+}

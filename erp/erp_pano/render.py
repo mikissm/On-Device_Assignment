@@ -35,7 +35,7 @@ def feather_weight(x, y, w, h, power=2.0):
 
 @torch.inference_mode()
 def render_erp(images, Rs, hfov_deg, out_w=2048, gains=None, vignette_k=0.18,
-               device="cuda", return_parts=False):
+               device="cuda", return_parts=False, feather_power=2.0):
     """images: BGR uint8 (h,w,3) 리스트. Rs: (n,3,3) cam2world. gains: (n,3) BGR 이득(나눔).
     반환: BGR uint8 (H,W,3). 어떤 사진도 안 덮인 픽셀은 0."""
     out_h = out_w // 2
@@ -60,7 +60,7 @@ def render_erp(images, Rs, hfov_deg, out_w=2048, gains=None, vignette_k=0.18,
         grid = torch.stack([xv / (w - 1) * 2 - 1, yv / (h - 1) * 2 - 1], -1)[None, None]
         samp = F.grid_sample(t[None], grid, mode="bilinear", padding_mode="border", align_corners=True)
         samp = samp[0, :, 0, :].T  # n,3
-        wt = feather_weight(xv, yv, w, h)[:, None] + 1e-4
+        wt = feather_weight(xv, yv, w, h, feather_power)[:, None] + 1e-4
         acc[idx] += samp * wt
         wsum[idx] += wt
     out = acc / wsum.clamp(min=1e-8)

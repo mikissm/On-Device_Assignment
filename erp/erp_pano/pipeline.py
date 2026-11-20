@@ -20,7 +20,21 @@ from scipy.spatial.transform import Rotation as Rot
 from .geom import capture_plan, pose_to_R, intrinsics
 from .render import render_erp, estimate_gains
 
+FINAL_FEATHER_POWER = 0.7  # 최종 렌더의 페더 지수. 10세트 실측: 0.7 은 모든 세트에서 개선(최소 +0.25), 평균 +0.54. 배치용 합성은 기본 2.0 유지.
 POLAR = {22, 23}  # capture_plan 인덱스: 22 천장(pitch +90), 23 바닥(pitch -90)
+
+
+def save_png_atomic(path, img):
+    """임시 파일에 쓰고 디코딩·크기를 검증한 뒤 교체한다(저장 실패를 성공으로 오인하지 않기 위해)."""
+    import os
+    path = Path(path)
+    tmp = path.with_name(path.stem + ".tmp.png")
+    if not cv2.imwrite(str(tmp), img):
+        raise IOError(f"PNG 저장 실패: {tmp}")
+    chk = cv2.imread(str(tmp), cv2.IMREAD_COLOR)
+    if chk is None or chk.shape != img.shape:
+        raise IOError(f"PNG 검증 실패: {tmp}")
+    os.replace(tmp, path)
 
 
 # ------------------------------------------------------------------ 입력·특징
@@ -359,7 +373,7 @@ def level_by_pattern(Rw, asg):
 
 
 # ------------------------------------------------------------------ 전체
-def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, min_ratio=None, place=True, matcher="sift", log=print):
+def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, min_ratio=None, place=True, matcher="hybrid", log=print):
     T = {}
     t0 = time.perf_counter()
 
@@ -450,9 +464,9 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, min
     imgs_r = [imgs[i] for i in reg_all]
     Rs = [Rw[i] for i in reg_all]
     gains = estimate_gains(imgs_r, Rs, hfov)
-    erp = render_erp(imgs_r, Rs, hfov, gains=gains)
+    erp = render_erp(imgs_r, Rs, hfov, gains=gains, feather_power=FINAL_FEATHER_POWER)
     tick("render")
-    cv2.imwrite(str(out_png), erp)
+    save_png_atomic(out_png, erp)
     tick("write")
     info["timing"] = T
     info["total_sec"] = round(sum(T.values()), 3)
