@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/abandoned_bakery.png",
+  "set": "data_ext/sets/abandoned_bakery",
+  "size_ok": true,
+  "align_yaw_deg": 0.613,
+  "align_pitch_deg": 0.115,
+  "align_roll_deg": -0.377,
+  "align_ncc": 0.9992,
+  "tilt_deg": 0.395,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0235,
+    1.0275,
+    1.013
+  ],
+  "seam_ratio": 1.342,
+  "seam_hint_ok": true,
+  "psnr": 38.716,
+  "lpips": 0.0197,
+  "ssim_ref": 0.9744,
+  "faces": {
+    "front": {
+      "psnr": 39.49,
+      "lpips": 0.0178
+    },
+    "right": {
+      "psnr": 37.78,
+      "lpips": 0.0201
+    },
+    "back": {
+      "psnr": 37.08,
+      "lpips": 0.0238
+    },
+    "left": {
+      "psnr": 38.68,
+      "lpips": 0.0219
+    },
+    "top": {
+      "psnr": 43.97,
+      "lpips": 0.012
+    },
+    "bottom": {
+      "psnr": 37.87,
+      "lpips": 0.0234
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.03,
+  "score": 98.03
+}

@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v1/cabin.png",
+  "set": "data_ext/sets/cabin",
+  "size_ok": true,
+  "align_yaw_deg": 1.163,
+  "align_pitch_deg": 0.35,
+  "align_roll_deg": 0.063,
+  "align_ncc": 0.9998,
+  "tilt_deg": 0.356,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0159,
+    1.0303,
+    1.023
+  ],
+  "seam_ratio": 0.653,
+  "seam_hint_ok": true,
+  "psnr": 41.153,
+  "lpips": 0.0098,
+  "ssim_ref": 0.9866,
+  "faces": {
+    "front": {
+      "psnr": 41.35,
+      "lpips": 0.0111
+    },
+    "right": {
+      "psnr": 39.92,
+      "lpips": 0.0104
+    },
+    "back": {
+      "psnr": 44.57,
+      "lpips": 0.0137
+    },
+    "left": {
+      "psnr": 39.36,
+      "lpips": 0.0098
+    },
+    "top": {
+      "psnr": 43.55,
+      "lpips": 0.0062
+    },
+    "bottom": {
+      "psnr": 40.25,
+      "lpips": 0.0066
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 49.02,
+  "score": 99.02
+}

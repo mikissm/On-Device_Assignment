@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/de_balie.png",
+  "set": "data_ext/sets/de_balie",
+  "size_ok": true,
+  "align_yaw_deg": 311.524,
+  "align_pitch_deg": -0.12,
+  "align_roll_deg": 0.234,
+  "align_ncc": 0.9996,
+  "tilt_deg": 0.263,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0079,
+    1.0099,
+    1.0134
+  ],
+  "seam_ratio": 1.261,
+  "seam_hint_ok": true,
+  "psnr": 38.812,
+  "lpips": 0.0149,
+  "ssim_ref": 0.983,
+  "faces": {
+    "front": {
+      "psnr": 42.03,
+      "lpips": 0.0135
+    },
+    "right": {
+      "psnr": 36.51,
+      "lpips": 0.0185
+    },
+    "back": {
+      "psnr": 38.46,
+      "lpips": 0.0135
+    },
+    "left": {
+      "psnr": 39.34,
+      "lpips": 0.0145
+    },
+    "top": {
+      "psnr": 38.8,
+      "lpips": 0.0147
+    },
+    "bottom": {
+      "psnr": 39.77,
+      "lpips": 0.0142
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.51,
+  "score": 98.51
+}

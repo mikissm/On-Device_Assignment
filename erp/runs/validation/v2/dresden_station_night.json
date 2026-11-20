@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/dresden_station_night.png",
+  "set": "data_ext/sets/dresden_station_night",
+  "size_ok": true,
+  "align_yaw_deg": 359.38,
+  "align_pitch_deg": 0.583,
+  "align_roll_deg": 0.023,
+  "align_ncc": 0.9989,
+  "tilt_deg": 0.583,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0276,
+    1.0349,
+    1.0276
+  ],
+  "seam_ratio": 1.022,
+  "seam_hint_ok": true,
+  "psnr": 36.373,
+  "lpips": 0.0127,
+  "ssim_ref": 0.978,
+  "faces": {
+    "front": {
+      "psnr": 35.67,
+      "lpips": 0.0152
+    },
+    "right": {
+      "psnr": 35.74,
+      "lpips": 0.013
+    },
+    "back": {
+      "psnr": 35.13,
+      "lpips": 0.0162
+    },
+    "left": {
+      "psnr": 35.3,
+      "lpips": 0.0121
+    },
+    "top": {
+      "psnr": 39.73,
+      "lpips": 0.0065
+    },
+    "bottom": {
+      "psnr": 39.84,
+      "lpips": 0.0137
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.73,
+  "score": 98.73
+}

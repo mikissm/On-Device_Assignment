@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v1/aft_lounge.png",
+  "set": "data_ext/sets/aft_lounge",
+  "size_ok": true,
+  "align_yaw_deg": 358.788,
+  "align_pitch_deg": -0.03,
+  "align_roll_deg": 0.689,
+  "align_ncc": 0.9982,
+  "tilt_deg": 0.69,
+  "tilt_ok": true,
+  "gain_bgr": [
+    0.9953,
+    1.0017,
+    1.005
+  ],
+  "seam_ratio": 1.353,
+  "seam_hint_ok": true,
+  "psnr": 33.926,
+  "lpips": 0.0173,
+  "ssim_ref": 0.9639,
+  "faces": {
+    "front": {
+      "psnr": 33.17,
+      "lpips": 0.0205
+    },
+    "right": {
+      "psnr": 32.2,
+      "lpips": 0.0282
+    },
+    "back": {
+      "psnr": 34.15,
+      "lpips": 0.0164
+    },
+    "left": {
+      "psnr": 33.89,
+      "lpips": 0.0196
+    },
+    "top": {
+      "psnr": 34.8,
+      "lpips": 0.0088
+    },
+    "bottom": {
+      "psnr": 38.04,
+      "lpips": 0.0079
+    }
+  },
+  "passed": true,
+  "score_psnr": 47.32,
+  "score_lpips": 48.27,
+  "score": 95.59
+}

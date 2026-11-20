@@ -12,3 +12,6 @@ __pycache__/
 erp/runs/s3/*.png
 erp/runs/s4a/*.png
 erp/runs/s3c/*.png
+
+# 외부(CC0) 검증용 파노라마와 합성 세트(재생성 가능, 용량 큼)
+erp/data_ext/

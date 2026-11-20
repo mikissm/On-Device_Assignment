@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v1/abandoned_workshop.png",
+  "set": "data_ext/sets/abandoned_workshop",
+  "size_ok": true,
+  "align_yaw_deg": 1.364,
+  "align_pitch_deg": 0.175,
+  "align_roll_deg": 0.229,
+  "align_ncc": 0.9992,
+  "tilt_deg": 0.288,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0106,
+    1.0046,
+    1.0287
+  ],
+  "seam_ratio": 2.194,
+  "seam_hint_ok": false,
+  "psnr": 39.634,
+  "lpips": 0.0273,
+  "ssim_ref": 0.9696,
+  "faces": {
+    "front": {
+      "psnr": 40.33,
+      "lpips": 0.024
+    },
+    "right": {
+      "psnr": 40.44,
+      "lpips": 0.0247
+    },
+    "back": {
+      "psnr": 39.24,
+      "lpips": 0.0278
+    },
+    "left": {
+      "psnr": 38.12,
+      "lpips": 0.0294
+    },
+    "top": {
+      "psnr": 39.31,
+      "lpips": 0.0257
+    },
+    "bottom": {
+      "psnr": 41.64,
+      "lpips": 0.0339
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 47.27,
+  "score": 97.27
+}

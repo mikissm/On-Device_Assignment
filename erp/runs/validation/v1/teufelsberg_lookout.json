@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v1/teufelsberg_lookout.png",
+  "set": "data_ext/sets/teufelsberg_lookout",
+  "size_ok": true,
+  "align_yaw_deg": 0.681,
+  "align_pitch_deg": 0.059,
+  "align_roll_deg": 0.511,
+  "align_ncc": 0.9988,
+  "tilt_deg": 0.515,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0049,
+    0.9951,
+    1.0016
+  ],
+  "seam_ratio": 0.717,
+  "seam_hint_ok": true,
+  "psnr": 35.521,
+  "lpips": 0.0147,
+  "ssim_ref": 0.9803,
+  "faces": {
+    "front": {
+      "psnr": 36.8,
+      "lpips": 0.0138
+    },
+    "right": {
+      "psnr": 36.1,
+      "lpips": 0.012
+    },
+    "back": {
+      "psnr": 34.1,
+      "lpips": 0.0171
+    },
+    "left": {
+      "psnr": 32.6,
+      "lpips": 0.018
+    },
+    "top": {
+      "psnr": 39.12,
+      "lpips": 0.0119
+    },
+    "bottom": {
+      "psnr": 38.92,
+      "lpips": 0.0158
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.53,
+  "score": 98.53
+}

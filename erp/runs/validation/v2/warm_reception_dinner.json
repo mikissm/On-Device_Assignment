@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/warm_reception_dinner.png",
+  "set": "data_ext/sets/warm_reception_dinner",
+  "size_ok": true,
+  "align_yaw_deg": 47.59,
+  "align_pitch_deg": -0.718,
+  "align_roll_deg": 0.025,
+  "align_ncc": 0.9978,
+  "tilt_deg": 0.719,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.003,
+    1.0043,
+    0.9997
+  ],
+  "seam_ratio": 0.955,
+  "seam_hint_ok": true,
+  "psnr": 40.46,
+  "lpips": 0.0188,
+  "ssim_ref": 0.9871,
+  "faces": {
+    "front": {
+      "psnr": 40.36,
+      "lpips": 0.0184
+    },
+    "right": {
+      "psnr": 38.79,
+      "lpips": 0.0206
+    },
+    "back": {
+      "psnr": 39.62,
+      "lpips": 0.0186
+    },
+    "left": {
+      "psnr": 41.35,
+      "lpips": 0.0138
+    },
+    "top": {
+      "psnr": 40.43,
+      "lpips": 0.0248
+    },
+    "bottom": {
+      "psnr": 45.96,
+      "lpips": 0.0162
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.12,
+  "score": 98.12
+}

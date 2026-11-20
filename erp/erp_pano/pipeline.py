@@ -279,6 +279,52 @@ def assign_slots(Rloc, comp, clip_deg=15.0, topk=None):
     return G, final, plan
 
 
+def pattern_dev_deg(R, si, sj, slotR):
+    """간선 회전 R(cam i → cam j)이 촬영 패턴이 말하는 상대 회전(P_sj^T P_si)과 얼마나 다른지(도).
+    천장·바닥(극점)은 광축 둘레 회전(yaw)이 자유이므로 해당하는 성분만 비교한다. 슬롯을 모르면 None."""
+    if si is None or sj is None:
+        return None
+    pi, pj = si in POLAR, sj in POLAR
+    if pi and pj:
+        return 0.0
+    N = slotR[sj].T @ slotR[si]
+    z = np.array([0.0, 0.0, 1.0])
+    u, nz = R @ z, N @ z                      # cam i 의 광축을 cam j 좌표로 본 것(추정 / 패턴)
+    ang = lambda a, b: float(np.degrees(np.arccos(np.clip(a @ b, -1, 1))))
+    if pj:                                    # j 의 yaw 가 자유 → j 광축과의 각도만 비교
+        return abs(ang(u, z) - ang(nz, z))
+    if pi:                                    # i 의 yaw 가 자유 → 광축 방향만 비교
+        return ang(u, nz)
+    return float(np.degrees(np.linalg.norm(Rot.from_matrix(R @ N.T).as_rotvec())))
+
+
+def gate_edges_by_pattern(edges, n, thr_deg=25.0, max_iter=3):
+    """간선 → 초기 포즈 → 슬롯 배정 → 패턴과 어긋난 간선 제거를 반복한다.
+    대칭이 있는 장면에서 틀린 간선은 서로 일관된 가짜 구조를 이루지만(삼각형 검사로는 안 갈림), 촬영 패턴과는
+    58~176° 어긋난다(맞는 간선은 대부분 25° 이내). 연결성이 크게 줄면 중단한다. 반환: (간선, 진행 기록)."""
+    slotR, _ = slot_poses()
+    cur, hist = dict(edges), []
+    for _ in range(max_iter):
+        Rloc, comps = init_rotations(cur, n)
+        if not comps or len(comps[0]) < 4:
+            break
+        comp = comps[0]
+        _, asg, _ = assign_slots(Rloc, comp)
+        keep = {}
+        for (i, j), v in cur.items():
+            d = pattern_dev_deg(v[0], asg.get(i), asg.get(j), slotR)
+            if d is None or d < thr_deg:
+                keep[(i, j)] = v
+        hist.append((len(cur), len(keep)))
+        if len(keep) == len(cur):
+            break
+        _, comps2 = init_rotations(keep, n)
+        if not comps2 or len(comps2[0]) < max(4, int(0.8 * len(comp))):
+            break  # 연결성 보호
+        cur = keep
+    return cur, hist
+
+
 # ------------------------------------------------------------------ 번들 조정
 def bundle_adjust(Rw0, reg, edges, asg, imshape, hfov0, kps, sigma_scale=10.0, max_per_edge=150, seed=0):
     """Rw0[i]: 세계 프레임 초기 회전(i in reg). 변수: 사진별 회전벡터(우곱) + 공통 hfov."""
@@ -421,10 +467,12 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, min
     hf, hscores = best_hfov(res, matches, min_inl, min_ratio)
     tick("ransac")
     edges = {k: v for k, v in res[hf].items() if edge_ok(k, v, matches, min_inl, min_ratio)}
+    n_edges_raw = len(edges)
+    edges, gate_hist = gate_edges_by_pattern(edges, n)
     Rloc, comps = init_rotations(edges, n)
     comp = comps[0] if comps else []
     info = {"names": names, "hfov_coarse": hf, "hfov_scores": {str(k): v for k, v in hscores.items()},
-            "n_edges": len(edges), "components": [len(c) for c in comps], "timing": T}
+            "n_edges": len(edges), "n_edges_raw": n_edges_raw, "gate_hist": gate_hist, "components": [len(c) for c in comps], "timing": T}
     if len(comp) < 4:
         raise RuntimeError(f"연결된 사진이 너무 적음: {info['components']}")
     tick("init")

@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/blinds.png",
+  "set": "data_ext/sets/blinds",
+  "size_ok": true,
+  "align_yaw_deg": 358.698,
+  "align_pitch_deg": -0.024,
+  "align_roll_deg": 0.041,
+  "align_ncc": 0.9993,
+  "tilt_deg": 0.048,
+  "tilt_ok": true,
+  "gain_bgr": [
+    0.9793,
+    0.9937,
+    0.9928
+  ],
+  "seam_ratio": 1.137,
+  "seam_hint_ok": true,
+  "psnr": 37.479,
+  "lpips": 0.0115,
+  "ssim_ref": 0.986,
+  "faces": {
+    "front": {
+      "psnr": 41.76,
+      "lpips": 0.0094
+    },
+    "right": {
+      "psnr": 36.57,
+      "lpips": 0.016
+    },
+    "back": {
+      "psnr": 33.68,
+      "lpips": 0.0126
+    },
+    "left": {
+      "psnr": 36.68,
+      "lpips": 0.011
+    },
+    "top": {
+      "psnr": 43.24,
+      "lpips": 0.0081
+    },
+    "bottom": {
+      "psnr": 41.91,
+      "lpips": 0.0121
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.85,
+  "score": 98.85
+}

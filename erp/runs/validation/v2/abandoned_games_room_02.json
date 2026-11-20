@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/abandoned_games_room_02.png",
+  "set": "data_ext/sets/abandoned_games_room_02",
+  "size_ok": true,
+  "align_yaw_deg": 359.866,
+  "align_pitch_deg": -0.314,
+  "align_roll_deg": -0.683,
+  "align_ncc": 0.9996,
+  "tilt_deg": 0.752,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0197,
+    1.0195,
+    1.0107
+  ],
+  "seam_ratio": 0.932,
+  "seam_hint_ok": true,
+  "psnr": 42.681,
+  "lpips": 0.0154,
+  "ssim_ref": 0.9845,
+  "faces": {
+    "front": {
+      "psnr": 42.4,
+      "lpips": 0.0162
+    },
+    "right": {
+      "psnr": 41.85,
+      "lpips": 0.0146
+    },
+    "back": {
+      "psnr": 41.28,
+      "lpips": 0.0155
+    },
+    "left": {
+      "psnr": 42.16,
+      "lpips": 0.0131
+    },
+    "top": {
+      "psnr": 47.0,
+      "lpips": 0.016
+    },
+    "bottom": {
+      "psnr": 43.71,
+      "lpips": 0.0179
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.46,
+  "score": 98.46
+}

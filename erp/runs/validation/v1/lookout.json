@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v1/lookout.png",
+  "set": "data_ext/sets/lookout",
+  "size_ok": true,
+  "align_yaw_deg": 1.505,
+  "align_pitch_deg": 0.739,
+  "align_roll_deg": 0.222,
+  "align_ncc": 0.9983,
+  "tilt_deg": 0.772,
+  "tilt_ok": true,
+  "gain_bgr": [
+    0.9862,
+    0.9919,
+    1.0015
+  ],
+  "seam_ratio": 1.674,
+  "seam_hint_ok": true,
+  "psnr": 36.294,
+  "lpips": 0.0177,
+  "ssim_ref": 0.9738,
+  "faces": {
+    "front": {
+      "psnr": 38.36,
+      "lpips": 0.0208
+    },
+    "right": {
+      "psnr": 36.96,
+      "lpips": 0.0223
+    },
+    "back": {
+      "psnr": 32.92,
+      "lpips": 0.0136
+    },
+    "left": {
+      "psnr": 35.9,
+      "lpips": 0.0188
+    },
+    "top": {
+      "psnr": 38.98,
+      "lpips": 0.0127
+    },
+    "bottom": {
+      "psnr": 38.42,
+      "lpips": 0.0178
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.23,
+  "score": 98.23
+}

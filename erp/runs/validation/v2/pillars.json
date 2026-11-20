@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/pillars.png",
+  "set": "data_ext/sets/pillars",
+  "size_ok": true,
+  "align_yaw_deg": 359.276,
+  "align_pitch_deg": -0.114,
+  "align_roll_deg": 0.339,
+  "align_ncc": 0.9984,
+  "tilt_deg": 0.357,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0135,
+    1.0181,
+    1.0139
+  ],
+  "seam_ratio": 0.871,
+  "seam_hint_ok": true,
+  "psnr": 35.31,
+  "lpips": 0.0312,
+  "ssim_ref": 0.961,
+  "faces": {
+    "front": {
+      "psnr": 33.9,
+      "lpips": 0.0379
+    },
+    "right": {
+      "psnr": 40.35,
+      "lpips": 0.0233
+    },
+    "back": {
+      "psnr": 36.89,
+      "lpips": 0.0296
+    },
+    "left": {
+      "psnr": 32.15,
+      "lpips": 0.0343
+    },
+    "top": {
+      "psnr": 36.37,
+      "lpips": 0.0267
+    },
+    "bottom": {
+      "psnr": 37.08,
+      "lpips": 0.037
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 46.88,
+  "score": 96.88
+}

@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v1/hospital_room.png",
+  "set": "data_ext/sets/hospital_room",
+  "size_ok": true,
+  "align_yaw_deg": 0.454,
+  "align_pitch_deg": -0.59,
+  "align_roll_deg": 0.483,
+  "align_ncc": 0.9993,
+  "tilt_deg": 0.763,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0033,
+    1.0028,
+    0.9931
+  ],
+  "seam_ratio": 1.468,
+  "seam_hint_ok": true,
+  "psnr": 42.768,
+  "lpips": 0.0193,
+  "ssim_ref": 0.9887,
+  "faces": {
+    "front": {
+      "psnr": 43.97,
+      "lpips": 0.022
+    },
+    "right": {
+      "psnr": 46.25,
+      "lpips": 0.0234
+    },
+    "back": {
+      "psnr": 42.0,
+      "lpips": 0.0157
+    },
+    "left": {
+      "psnr": 42.67,
+      "lpips": 0.0207
+    },
+    "top": {
+      "psnr": 46.5,
+      "lpips": 0.0203
+    },
+    "bottom": {
+      "psnr": 38.68,
+      "lpips": 0.0115
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.07,
+  "score": 98.07
+}

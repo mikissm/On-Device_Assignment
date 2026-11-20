@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v1/yoga_room.png",
+  "set": "data_ext/sets/yoga_room",
+  "size_ok": true,
+  "align_yaw_deg": 0.216,
+  "align_pitch_deg": -0.663,
+  "align_roll_deg": 0.164,
+  "align_ncc": 0.9982,
+  "tilt_deg": 0.683,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0091,
+    1.0068,
+    1.0106
+  ],
+  "seam_ratio": 1.005,
+  "seam_hint_ok": true,
+  "psnr": 37.336,
+  "lpips": 0.0296,
+  "ssim_ref": 0.9773,
+  "faces": {
+    "front": {
+      "psnr": 36.76,
+      "lpips": 0.0213
+    },
+    "right": {
+      "psnr": 33.5,
+      "lpips": 0.0305
+    },
+    "back": {
+      "psnr": 41.56,
+      "lpips": 0.016
+    },
+    "left": {
+      "psnr": 40.75,
+      "lpips": 0.0132
+    },
+    "top": {
+      "psnr": 36.64,
+      "lpips": 0.0728
+    },
+    "bottom": {
+      "psnr": 43.65,
+      "lpips": 0.022
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 47.04,
+  "score": 97.04
+}

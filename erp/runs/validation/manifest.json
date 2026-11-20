@@ -1,0 +1,246 @@
+{
+ "source": "https://polyhaven.com/hdris",
+ "license": "CC0",
+ "items": {
+  "abandoned_bakery": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/abandoned_bakery_4k.hdr",
+   "md5": "8cd8c249277a987626b816c5d9df8b3b",
+   "mb": 26.7,
+   "sec": 3.0
+  },
+  "abandoned_games_room_02": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/abandoned_games_room_02_4k.hdr",
+   "md5": "b2e70b2544aeae76db879df9b7025a46",
+   "mb": 25.7,
+   "sec": 2.5
+  },
+  "abandoned_workshop": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/abandoned_workshop_4k.hdr",
+   "md5": "1fd280d852835951ed150924ab6ea271",
+   "mb": 26.5,
+   "sec": 2.7
+  },
+  "aft_lounge": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/aft_lounge_4k.hdr",
+   "md5": "5e8681ccb9d59ecbcf2edbc848b2dc1a",
+   "mb": 26.3,
+   "sec": 2.8
+  },
+  "auto_service": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/auto_service_4k.hdr",
+   "md5": "35fad72f3cfbf9c31f8937fe7a203add",
+   "mb": 24.9,
+   "sec": 2.6
+  },
+  "bathroom": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/bathroom_4k.hdr",
+   "md5": "c450ee64eb17c41890cb5c417714353f",
+   "mb": 25.8,
+   "sec": 2.6
+  },
+  "blinds": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/blinds_4k.hdr",
+   "md5": "4e79248751191c6dd32e46144f2965a0",
+   "mb": 22.2,
+   "sec": 2.6
+  },
+  "cabin": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/cabin_4k.hdr",
+   "md5": "1ea7cc0985e2da872f59eed74b7b5030",
+   "mb": 26.2,
+   "sec": 2.7
+  },
+  "chapel_day": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/chapel_day_4k.hdr",
+   "md5": "a2f2f3c1114beabde01a9af4a68a48c7",
+   "mb": 26.4,
+   "sec": 2.9
+  },
+  "cinema_hall": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/cinema_hall_4k.hdr",
+   "md5": "ee794ddd6a4e19fb0f146ea3718cfd6e",
+   "mb": 26.6,
+   "sec": 2.7
+  },
+  "combination_room": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/combination_room_4k.hdr",
+   "md5": "24ce56b76d47eebb48bb3a8b74aa3088",
+   "mb": 25.6,
+   "sec": 2.6
+  },
+  "cowboy_town_hall": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/cowboy_town_hall_4k.hdr",
+   "md5": "5253b62041d14af911c8e674a3c5f1bc",
+   "mb": 26.7,
+   "sec": 2.8
+  },
+  "de_balie": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/de_balie_4k.hdr",
+   "md5": "12012dddff5ea53ae3a0bbc4a749190e",
+   "mb": 23.1,
+   "sec": 2.5
+  },
+  "dresden_station_night": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/dresden_station_night_4k.hdr",
+   "md5": "e15490ba24fe6d5e853433163faaa240",
+   "mb": 26.4,
+   "sec": 2.7
+  },
+  "entrance_hall": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/entrance_hall_4k.hdr",
+   "md5": "b04123944ea8852d001a162e53ffd5a4",
+   "mb": 24.7,
+   "sec": 2.8
+  },
+  "gear_store": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/gear_store_4k.hdr",
+   "md5": "b62a799bc767b25c8aecb7ffc3fea0dc",
+   "mb": 25.0,
+   "sec": 2.6
+  },
+  "graffiti_shelter": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/graffiti_shelter_4k.hdr",
+   "md5": "41664bcacb95b9a3ed5f18d24e9bbfd0",
+   "mb": 27.0,
+   "sec": 3.0
+  },
+  "hamburg_hbf": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hamburg_hbf_4k.hdr",
+   "md5": "305bbe4428e018e828784fa6f3505ab9",
+   "mb": 26.6,
+   "sec": 2.6
+  },
+  "hospital_room": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/hospital_room_4k.hdr",
+   "md5": "b83376f226eefce3e5a8bf28d2fe236d",
+   "mb": 21.8,
+   "sec": 3.1
+  },
+  "industrial_pipe_and_valve_02": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/industrial_pipe_and_valve_02_4k.hdr",
+   "md5": "b37cb7f64efad39ab77704c212ff6901",
+   "mb": 26.3,
+   "sec": 2.8
+  },
+  "kiara_interior": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kiara_interior_4k.hdr",
+   "md5": "6614615db70a3d64b7632e493ad3444b",
+   "mb": 26.3,
+   "sec": 3.0
+  },
+  "lookout": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/lookout_4k.hdr",
+   "md5": "0476cfa7ebfcdd61bd54347e1cf13e0d",
+   "mb": 27.1,
+   "sec": 3.0
+  },
+  "machine_shop_03": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/machine_shop_03_4k.hdr",
+   "md5": "f262dd6bfe9cb8923b3991239df7208b",
+   "mb": 26.2,
+   "sec": 3.0
+  },
+  "modern_bathroom": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/modern_bathroom_4k.hdr",
+   "md5": "6a8c8335eaca9c46e69b3968bced9036",
+   "mb": 25.9,
+   "sec": 2.9
+  },
+  "mutianyu": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/mutianyu_4k.hdr",
+   "md5": "c43693a005dd09e322a789351ebc2ed8",
+   "mb": 26.8,
+   "sec": 2.5
+  },
+  "old_bus_depot": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/old_bus_depot_4k.hdr",
+   "md5": "d9b24e64d0d4a2ce46eedd57a88314e5",
+   "mb": 26.7,
+   "sec": 2.6
+  },
+  "parking_garage": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/parking_garage_4k.hdr",
+   "md5": "d08ad4c33fdeba9481f2bd438ae083d9",
+   "mb": 25.7,
+   "sec": 2.6
+  },
+  "pillars": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/pillars_4k.hdr",
+   "md5": "ba192df3e0bd5ba0785c50c600cf2a28",
+   "mb": 27.4,
+   "sec": 3.1
+  },
+  "reading_room": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/reading_room_4k.hdr",
+   "md5": "274d327cabe660f8df1e54cd14eaf3f5",
+   "mb": 24.8,
+   "sec": 2.5
+  },
+  "school_hall": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/school_hall_4k.hdr",
+   "md5": "aa26139e09ebc81137abb429bc31a39c",
+   "mb": 26.0,
+   "sec": 2.9
+  },
+  "short_tunnel": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/short_tunnel_4k.hdr",
+   "md5": "ae9eb5397f188232123d14344798d7ce",
+   "mb": 25.8,
+   "sec": 3.0
+  },
+  "small_empty_room_1": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/small_empty_room_1_4k.hdr",
+   "md5": "eb4a92bab622f32c1e022501c179d9ba",
+   "mb": 24.5,
+   "sec": 2.8
+  },
+  "small_hangar_02": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/small_hangar_02_4k.hdr",
+   "md5": "5a94f771c035e040ba5907a6a1123f4d",
+   "mb": 26.3,
+   "sec": 2.7
+  },
+  "st_fagans_interior": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/st_fagans_interior_4k.hdr",
+   "md5": "22fc2c900f88b03067ec5b8dc64029db",
+   "mb": 24.2,
+   "sec": 2.5
+  },
+  "teufelsberg_lookout": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/teufelsberg_lookout_4k.hdr",
+   "md5": "0909576fc0108cef445b829b2bad18b9",
+   "mb": 26.2,
+   "sec": 2.6
+  },
+  "tv_studio": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/tv_studio_4k.hdr",
+   "md5": "3892998f1be5962177cea76417960f64",
+   "mb": 26.2,
+   "sec": 3.1
+  },
+  "vestibule": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/vestibule_4k.hdr",
+   "md5": "870288c0a07dca49c1cbee040c804464",
+   "mb": 25.4,
+   "sec": 2.7
+  },
+  "warm_reception_dinner": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/warm_reception_dinner_4k.hdr",
+   "md5": "a8f1d68afe9941ef10866d55ce0822e3",
+   "mb": 23.5,
+   "sec": 2.4
+  },
+  "witsand_woolshop": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/witsand_woolshop_4k.hdr",
+   "md5": "5309da0e6f32ea8cd4f833389d2c8517",
+   "mb": 26.0,
+   "sec": 2.5
+  },
+  "yoga_room": {
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/yoga_room_4k.hdr",
+   "md5": "7fd2e9c5e68ef0513a2ac899b7c18880",
+   "mb": 25.0,
+   "sec": 2.4
+  }
+ }
+}

@@ -18,15 +18,17 @@ DATA = ROOT / "data" / "Jetson ERP"
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", default=str(ROOT / "runs" / "s2"))
 ap.add_argument("--sets", nargs="*", default=None)
+ap.add_argument("--sets_dir", default=None, help="세트 폴더(기본: 제공 훈련 세트). 외부 검증 세트는 data_ext/sets")
 ap.add_argument("--cmd", default=f"{sys.executable} {ROOT}/run_s2.py --images '{{images}}' --out '{{out}}' --debug '{{debug}}'")
 ap.add_argument("--workers", type=int, default=5)
 a = ap.parse_args()
 out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-ids = a.sets or sorted(p.name for p in (DATA / "sets").iterdir() if (p / "public" / "images").is_dir())
+SETS = Path(a.sets_dir) if a.sets_dir else DATA / "sets"
+ids = a.sets or sorted(p.name for p in SETS.iterdir() if (p / "public" / "images").is_dir())
 rows = {}
 for sid in ids:
     png, dbg = out / f"{sid}.png", out / f"{sid}.debug.json"
-    cmd = a.cmd.format(images=DATA / "sets" / sid / "public" / "images", out=png, debug=dbg)
+    cmd = a.cmd.format(images=SETS / sid / "public" / "images", out=png, debug=dbg)
     t0 = time.perf_counter()
     p = subprocess.run(cmd, shell=True, capture_output=True, text=True)
     sec = time.perf_counter() - t0
@@ -40,7 +42,7 @@ def score(sid):
     if not png.exists():
         return sid
     js = out / f"{sid}.json"
-    subprocess.run([sys.executable, str(ROOT / "score_fast.py"), "--set", str(DATA / "sets" / sid), "--pred", str(png),
+    subprocess.run([sys.executable, str(ROOT / "score_fast.py"), "--set", str(SETS / sid), "--pred", str(png),
                     "--json", str(js)], capture_output=True)
     return sid
 
@@ -51,7 +53,7 @@ with ThreadPoolExecutor(a.workers) as ex:
 for sid in ids:
     r = rows[sid]
     js, dbg = out / f"{sid}.json", out / f"{sid}.debug.json"
-    tp = json.loads((DATA / "sets" / sid / "hidden" / "true_poses.json").read_text())  # 진단 전용
+    tp = json.loads((SETS / sid / "hidden" / "true_poses.json").read_text())  # 진단 전용
     truth_slot = {s["image"]: k for k, s in enumerate(tp["shots"])}
     if js.exists():
         s = json.loads(js.read_text()); r.update({k: s.get(k) for k in ("score", "psnr", "lpips", "tilt_deg", "seam_ratio")})

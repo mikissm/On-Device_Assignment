@@ -1,0 +1,51 @@
+{
+  "pred": "data_ext/runs/v2/vestibule.png",
+  "set": "data_ext/sets/vestibule",
+  "size_ok": true,
+  "align_yaw_deg": 359.999,
+  "align_pitch_deg": -0.737,
+  "align_roll_deg": -0.01,
+  "align_ncc": 0.9988,
+  "tilt_deg": 0.737,
+  "tilt_ok": true,
+  "gain_bgr": [
+    0.9982,
+    0.9914,
+    0.9949
+  ],
+  "seam_ratio": 1.583,
+  "seam_hint_ok": true,
+  "psnr": 38.012,
+  "lpips": 0.0128,
+  "ssim_ref": 0.98,
+  "faces": {
+    "front": {
+      "psnr": 40.24,
+      "lpips": 0.0114
+    },
+    "right": {
+      "psnr": 36.15,
+      "lpips": 0.0161
+    },
+    "back": {
+      "psnr": 36.56,
+      "lpips": 0.0123
+    },
+    "left": {
+      "psnr": 38.85,
+      "lpips": 0.0124
+    },
+    "top": {
+      "psnr": 37.14,
+      "lpips": 0.0108
+    },
+    "bottom": {
+      "psnr": 44.62,
+      "lpips": 0.0144
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.72,
+  "score": 98.72
+}
