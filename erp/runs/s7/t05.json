@@ -1,0 +1,51 @@
+{
+  "pred": "/tmp/claude-1000/tilt/cur/t05.png",
+  "set": "/home/ssm/On-Device_Assignment/erp/data/Jetson ERP/sets/t05",
+  "size_ok": true,
+  "align_yaw_deg": 0.56,
+  "align_pitch_deg": -0.191,
+  "align_roll_deg": 0.676,
+  "align_ncc": 0.9993,
+  "tilt_deg": 0.702,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0091,
+    1.017,
+    1.0181
+  ],
+  "seam_ratio": 0.727,
+  "seam_hint_ok": true,
+  "psnr": 40.65,
+  "lpips": 0.0158,
+  "ssim_ref": 0.9857,
+  "faces": {
+    "front": {
+      "psnr": 39.42,
+      "lpips": 0.0153
+    },
+    "right": {
+      "psnr": 39.31,
+      "lpips": 0.0155
+    },
+    "back": {
+      "psnr": 39.45,
+      "lpips": 0.0196
+    },
+    "left": {
+      "psnr": 42.18,
+      "lpips": 0.0165
+    },
+    "top": {
+      "psnr": 43.95,
+      "lpips": 0.0148
+    },
+    "bottom": {
+      "psnr": 41.85,
+      "lpips": 0.012
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.42,
+  "score": 98.42
+}
