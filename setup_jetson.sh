@@ -105,7 +105,7 @@ elif [[ -n "$DATA_ZIP" ]]; then
 else echo "없음. 필요하면: ./setup_jetson.sh --data-zip <ZIP 경로> (내부 전송으로만 옮길 것)"; fi
 
 # ---------------------------------------------------------------- 6) 점검
-say "6/6 import 점검${RUN_SMOKE:+ + 스모크}"
+say "6/6 import 점검"; [[ $RUN_SMOKE -eq 1 ]] && echo "(스모크 포함)"
 if [[ $DRY -eq 0 ]]; then
   "$PY" - <<'PYEOF'
 import importlib
@@ -117,7 +117,15 @@ for m in ["torch", "torchvision", "numpy", "cv2", "scipy", "skimage", "lpips", "
 PYEOF
   if [[ $RUN_SMOKE -eq 1 ]]; then
     if [[ ! -d "$ERP/data/Jetson ERP/sets" ]]; then echo "데이터가 없어 스모크 테스트를 건너뜁니다 (--data-zip 필요)."
-    else (cd "$ERP" && PYTHON="$PY" ./run_smoke.sh --offline) || echo "스모크 실패: 위 로그를 확인하세요."; fi
+    else
+      # unshare(네트워크 네임스페이스 분리)가 막힌 Jetson 커널에서는 --offline 이 시작도 못 한다 → 일반 실행으로 대체
+      if unshare -rn true 2>/dev/null; then
+        (cd "$ERP" && PYTHON="$PY" ./run_smoke.sh --offline) || echo "스모크 실패: 위 로그를 확인하세요."
+      else
+        echo "unshare 를 쓸 수 없어 오프라인 분리 없이 스모크를 실행합니다(가중치는 models/torch_home 에서만 읽음)."
+        (cd "$ERP" && PYTHON="$PY" ./run_smoke.sh) || echo "스모크 실패: 위 로그를 확인하세요."
+      fi
+    fi
   fi
 fi
 say "완료"
