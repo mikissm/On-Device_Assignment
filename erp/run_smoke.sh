@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export TORCH_HOME="$PWD/models/torch_home"
 export PYTHONNOUSERSITE=1
-PY=.venv/bin/python
+PY="${PYTHON:-.venv/bin/python}"   # Jetson 등에서는 PYTHON=... 로 지정
 if [[ "${1:-}" == "--offline" ]]; then
   exec unshare -rn "$PY" smoke_test.py
 fi

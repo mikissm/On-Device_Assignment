@@ -78,6 +78,7 @@ flowchart LR
 .
 ├── README.md              ← 지금 이 문서
 ├── setup.sh               가상환경·의존성·가중치 자동 구성
+├── setup_jetson.sh        Jetson 용 환경 보완(기존 torch 유지, Jetson 미검증)
 ├── requirements.txt       검증된 의존성 버전
 ├── CLAUDE_HANDOFF.md      과제 요약 · 에이전트 인계 메모
 └── erp/
@@ -102,6 +103,8 @@ flowchart LR
 # 사진 폴더 → ERP PNG (하이브리드 매칭)
 cd erp && .venv/bin/python run_s2.py --images <사진 폴더> --out out.png --matcher hybrid
 ```
+
+**Jetson**: 노트북용 `setup.sh` 를 그대로 쓰지 말고, torch 가 이미 들어 있는 환경(예: `ondevice`)을 활성화한 뒤 `./setup_jetson.sh [--data-zip ...] [--smoke]` 를 쓴다. torch/numpy/opencv 는 교체하지 않는다. **작성만 했고 Jetson 에서는 아직 실행해 보지 않았다.** `--dry-run` 으로 먼저 확인할 수 있다.
 
 `setup.sh` 는 여러 번 실행해도 안전하다. 옵션: `--cpu`, `TORCH_CUDA=cu126 ./setup.sh`, `--help`.
 
