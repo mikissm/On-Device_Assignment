@@ -23,6 +23,7 @@ from .geom import capture_plan, pose_to_R, intrinsics
 from .render import render_erp, estimate_gains
 
 FINAL_FEATHER_POWER = 0.7  # 최종 렌더의 페더 지수. 10세트 실측: 0.7 은 모든 세트에서 개선(최소 +0.25), 평균 +0.54. 배치용 합성은 기본 2.0 유지.
+COARSE_CAP = int(os.environ.get("ERP_COARSE_CAP", "100"))  # 0 이면 상한 없음
 COARSE_PAIRS = int(os.environ.get("ERP_COARSE_PAIRS", "60"))  # 0 이면 끔(전체 쌍 × 화각 6개)
 POLAR = {22, 23}  # capture_plan 인덱스: 22 천장(pitch +90), 23 바닥(pitch -90)
 
@@ -472,6 +473,10 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, min
     if COARSE_PAIRS and len(matches) > COARSE_PAIRS and len(hfov_grid) > 1:
         # 2단계 화각 탐색: 원 매칭이 많은 상위 쌍으로 화각을 고른 뒤, 전체 쌍은 그 화각 하나로만 RANSAC 한다
         top = dict(sorted(matches.items(), key=lambda kv: -len(kv[1][0]))[:COARSE_PAIRS])
+        if COARSE_CAP:  # RANSAC 비용은 매칭 수에 비례하므로, 상위 쌍도 일정 수까지만 무작위로 뽑아 쓴다
+            rs = np.random.default_rng(1)
+            top = {k: tuple(x[sel] for x in v) for k, v in top.items()
+                   for sel in [np.sort(rs.choice(len(v[0]), min(COARSE_CAP, len(v[0])), replace=False))]}
         hf, hscores = best_hfov(pairwise_rotations(kps, top, (h, w), hfov_grid), top, min_inl, min_ratio)
         res = pairwise_rotations(kps, matches, (h, w), (hf,))
     else:
