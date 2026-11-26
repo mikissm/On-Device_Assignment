@@ -118,16 +118,25 @@ def attempt(tag, matcher, device, deadline, dbg_tmp):
         return None, 1
 
 
+def _gray_png(w, h, v=128):
+    import struct
+    import zlib
+
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    raw = (b"\x00" + bytes([v]) * (3 * w)) * h
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 1)) + chunk(b"IEND", b""))
+
+
 def main():
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
-        import cv2
-        import numpy as np
-        ok, buf = cv2.imencode(".png", np.full((1024, 2048, 3), 128, np.uint8))
         tmp = out.with_name(out.stem + ".ph.png")
-        tmp.write_bytes(buf.tobytes())
-        os.replace(tmp, out)  # 0) 플레이스홀더
+        tmp.write_bytes(_gray_png(2048, 1024))  # 0) 플레이스홀더(표준 라이브러리만 사용: 부모의 시작 비용을 줄인다)
+        os.replace(tmp, out)
     except Exception:
         traceback.print_exc()
     dbg_tmp = out.with_name(out.stem + ".child.json")
