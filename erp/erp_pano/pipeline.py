@@ -7,6 +7,7 @@
   4 최대 신장 트리로 회전 초기화  5 촬영 패턴 슬롯 배정 + 중력(전역 회전 G) 추정
   6 번들 조정(회전 + 공통 화각, 슬롯 prior)  7 패턴 Procrustes 로 수평 재정렬  8 합성
 """
+import os
 import time
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from .geom import capture_plan, pose_to_R, intrinsics
 from .render import render_erp, estimate_gains
 
 FINAL_FEATHER_POWER = 0.7  # 최종 렌더의 페더 지수. 10세트 실측: 0.7 은 모든 세트에서 개선(최소 +0.25), 평균 +0.54. 배치용 합성은 기본 2.0 유지.
+COARSE_PAIRS = int(os.environ.get("ERP_COARSE_PAIRS", "60"))  # 0 이면 끔(전체 쌍 × 화각 6개)
 POLAR = {22, 23}  # capture_plan 인덱스: 22 천장(pitch +90), 23 바닥(pitch -90)
 
 
@@ -465,10 +467,16 @@ def run(images_dir, out_png, hfov_grid=(72, 73, 74, 75, 76, 77), min_inl=15, min
         tick("sift")
         matches = match_all(descs)
         tick("match")
-    res = pairwise_rotations(kps, matches, (h, w), hfov_grid)
     if min_ratio is None:
         min_ratio = {"lightglue": 0.5, "hybrid": 0.3}.get(matcher, 0.0)  # LightGlue/하이브리드만 비율 검증 (SIFT 는 맞는 간선도 비율이 낮음)
-    hf, hscores = best_hfov(res, matches, min_inl, min_ratio)
+    if COARSE_PAIRS and len(matches) > COARSE_PAIRS and len(hfov_grid) > 1:
+        # 2단계 화각 탐색: 원 매칭이 많은 상위 쌍으로 화각을 고른 뒤, 전체 쌍은 그 화각 하나로만 RANSAC 한다
+        top = dict(sorted(matches.items(), key=lambda kv: -len(kv[1][0]))[:COARSE_PAIRS])
+        hf, hscores = best_hfov(pairwise_rotations(kps, top, (h, w), hfov_grid), top, min_inl, min_ratio)
+        res = pairwise_rotations(kps, matches, (h, w), (hf,))
+    else:
+        res = pairwise_rotations(kps, matches, (h, w), hfov_grid)
+        hf, hscores = best_hfov(res, matches, min_inl, min_ratio)
     tick("ransac")
     edges = {k: v for k, v in res[hf].items() if edge_ok(k, v, matches, min_inl, min_ratio)}
     n_edges_raw = len(edges)
