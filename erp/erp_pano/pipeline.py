@@ -17,6 +17,7 @@ from scipy.optimize import least_squares, linear_sum_assignment
 from scipy.sparse import coo_matrix
 from scipy.spatial.transform import Rotation as Rot
 
+from .dev import dev
 from .geom import capture_plan, pose_to_R, intrinsics
 from .render import render_erp, estimate_gains
 
@@ -60,8 +61,9 @@ def extract_sift(imgs, nfeatures=4000, contrast=0.02):
 
 
 @torch.inference_mode()
-def match_all(descs, min_raw=12, ratio=0.8, device="cuda"):
+def match_all(descs, min_raw=12, ratio=0.8, device=None):
     """모든 쌍에 대해 (비율검사 + 상호 최근접) 매칭. 반환: {(i,j): (idx_i, idx_j)}"""
+    device = device or dev()
     D = [torch.from_numpy(d).to(device) for d in descs]
     out = {}
     n = len(D)
@@ -83,14 +85,15 @@ def match_all(descs, min_raw=12, ratio=0.8, device="cuda"):
 
 # ------------------------------------------------------------------ SuperPoint + LightGlue (S3)
 @torch.inference_mode()
-def extract_superpoint(imgs, max_kp=2048, device="cuda"):
+def extract_superpoint(imgs, max_kp=2048, device=None):
+    device = device or dev()
     from lightglue import SuperPoint
     from lightglue.utils import numpy_image_to_torch
     ext = SuperPoint(max_num_keypoints=max_kp).eval().to(device)
     kps, feats = [], []
     for im in imgs:
         t = numpy_image_to_torch(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)).to(device)
-        with torch.autocast("cuda", dtype=torch.float16):
+        with torch.autocast(device, dtype=torch.float16, enabled=(device == "cuda")):
             f = ext.extract(t)
         feats.append(f)
         kps.append(f["keypoints"][0].float().cpu().numpy())
@@ -98,7 +101,8 @@ def extract_superpoint(imgs, max_kp=2048, device="cuda"):
 
 
 @torch.inference_mode()
-def match_lightglue(feats, min_raw=12, device="cuda"):
+def match_lightglue(feats, min_raw=12, device=None):
+    device = device or dev()
     from lightglue import LightGlue
     mt = LightGlue(features="superpoint").eval().to(device)
     out = {}
@@ -107,7 +111,7 @@ def match_lightglue(feats, min_raw=12, device="cuda"):
         for j in range(i + 1, n):
             if feats[i]["keypoints"].shape[1] < 8 or feats[j]["keypoints"].shape[1] < 8:
                 continue
-            with torch.autocast("cuda", dtype=torch.float16):
+            with torch.autocast(device, dtype=torch.float16, enabled=(device == "cuda")):
                 o = mt({"image0": feats[i], "image1": feats[j]})
             m = o["matches"][0]
             if len(m) >= min_raw:

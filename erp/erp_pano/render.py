@@ -7,6 +7,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from .dev import dev
 from .geom import erp_dirs, intrinsics
 
 
@@ -35,9 +36,10 @@ def feather_weight(x, y, w, h, power=2.0):
 
 @torch.inference_mode()
 def render_erp(images, Rs, hfov_deg, out_w=2048, gains=None, vignette_k=0.18,
-               device="cuda", return_parts=False, feather_power=2.0):
+               device=None, return_parts=False, feather_power=2.0):
     """images: BGR uint8 (h,w,3) 리스트. Rs: (n,3,3) cam2world. gains: (n,3) BGR 이득(나눔).
     반환: BGR uint8 (H,W,3). 어떤 사진도 안 덮인 픽셀은 0."""
+    device = device or dev()
     out_h = out_w // 2
     h, w = images[0].shape[:2]
     f, cx, cy = intrinsics(w, h, hfov_deg)
@@ -72,8 +74,9 @@ def render_erp(images, Rs, hfov_deg, out_w=2048, gains=None, vignette_k=0.18,
 
 
 @torch.inference_mode()
-def estimate_gains(images, Rs, hfov_deg, vignette_k=0.18, w_small=512, device="cuda", min_overlap=500):
+def estimate_gains(images, Rs, hfov_deg, vignette_k=0.18, w_small=512, device=None, min_overlap=500):
     """겹침 영역의 채널별 평균 로그 비로 사진별 이득(BGR)을 최소제곱으로 푼다. 평균 로그 이득 = 0 으로 고정."""
+    device = device or dev()
     out_h = w_small // 2
     h, w = images[0].shape[:2]
     f, cx, cy = intrinsics(w, h, hfov_deg)

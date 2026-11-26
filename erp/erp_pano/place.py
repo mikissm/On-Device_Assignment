@@ -12,6 +12,7 @@ import torch.nn.functional as F
 from scipy.optimize import linear_sum_assignment, minimize
 from scipy.spatial.transform import Rotation as Rot
 
+from .dev import dev
 from .geom import erp_dirs, intrinsics
 from .pipeline import slot_poses, POLAR
 from .render import render_erp, vignette_map, _project
@@ -31,7 +32,8 @@ def _small(img):
 
 
 class Placer:
-    def __init__(self, imgs_reg, Rs_reg, hfov, device="cuda"):
+    def __init__(self, imgs_reg, Rs_reg, hfov, device=None):
+        device = device or dev()
         self.dev = device
         self.hfov = hfov
         comp, wsum = render_erp([_small(i) for i in imgs_reg], Rs_reg, hfov, out_w=ERP_W, return_parts=True)
