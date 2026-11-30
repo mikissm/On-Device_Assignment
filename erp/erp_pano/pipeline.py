@@ -8,7 +8,9 @@
   6 번들 조정(회전 + 공통 화각, 슬롯 prior)  7 패턴 Procrustes 로 수평 재정렬  8 합성
 """
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -23,6 +25,7 @@ from .geom import capture_plan, pose_to_R, intrinsics
 from .render import render_erp, estimate_gains
 
 FINAL_FEATHER_POWER = 0.7  # 최종 렌더의 페더 지수. 10세트 실측: 0.7 은 모든 세트에서 개선(최소 +0.25), 평균 +0.54. 배치용 합성은 기본 2.0 유지.
+LG_WORKERS = int(os.environ.get("ERP_LG_WORKERS", "3"))  # LightGlue 동시 실행 수(1 이면 순차)
 COARSE_CAP = int(os.environ.get("ERP_COARSE_CAP", "100"))  # 0 이면 상한 없음
 COARSE_PAIRS = int(os.environ.get("ERP_COARSE_PAIRS", "60"))  # 0 이면 끔(전체 쌍 × 화각 6개)
 POLAR = {22, 23}  # capture_plan 인덱스: 22 천장(pitch +90), 23 바닥(pitch -90)
@@ -104,23 +107,41 @@ def extract_superpoint(imgs, max_kp=2048, device=None):
 
 
 @torch.inference_mode()
-def match_lightglue(feats, min_raw=12, device=None):
+def match_lightglue(feats, min_raw=12, device=None, workers=None):
+    """모든 쌍 LightGlue 매칭. CUDA 에서는 쌍을 workers 개씩 스레드·CUDA 스트림으로 동시에 돌린다.
+    쌍을 하나씩 돌리면 층마다 CPU 동기화 때문에 GPU 가 쉬는데, 동시 실행으로 메운다(Jetson 5세트에서 결과 동일, 2.0~3.5초 단축).
+    3개가 가장 빠르고 4개 이상은 이득이 없거나 느려진다."""
     device = device or dev()
+    workers = LG_WORKERS if workers is None else workers
+    if device != "cuda":
+        workers = 1
     from lightglue import LightGlue
     mt = LightGlue(features="superpoint").eval().to(device)
-    out = {}
     n = len(feats)
-    for i in range(n):
-        for j in range(i + 1, n):
-            if feats[i]["keypoints"].shape[1] < 8 or feats[j]["keypoints"].shape[1] < 8:
-                continue
-            with torch.autocast(device, dtype=torch.float16, enabled=(device == "cuda")):
-                o = mt({"image0": feats[i], "image1": feats[j]})
-            m = o["matches"][0]
-            if len(m) >= min_raw:
-                m = m.cpu().numpy()
-                out[(i, j)] = (m[:, 0], m[:, 1])
-    return out
+    pairs = [(i, j) for i in range(n) for j in range(i + 1, n)
+             if feats[i]["keypoints"].shape[1] >= 8 and feats[j]["keypoints"].shape[1] >= 8]
+    tl = threading.local()
+
+    def one(ij):
+        i, j = ij
+        with torch.inference_mode():  # 추론 모드와 autocast 는 스레드마다 따로 설정해야 한다
+            if device == "cuda":
+                if not hasattr(tl, "stream"):
+                    tl.stream = torch.cuda.Stream()
+                with torch.cuda.stream(tl.stream), torch.autocast(device, dtype=torch.float16):
+                    m = mt({"image0": feats[i], "image1": feats[j]})["matches"][0]
+                    m = m.cpu().numpy() if len(m) >= min_raw else None  # 스트림 동기화 포함
+            else:
+                m = mt({"image0": feats[i], "image1": feats[j]})["matches"][0]
+                m = m.cpu().numpy() if len(m) >= min_raw else None
+        return ij, m
+
+    if workers <= 1:
+        res = [one(p) for p in pairs]
+    else:
+        with ThreadPoolExecutor(workers) as ex:
+            res = list(ex.map(one, pairs))
+    return {ij: (m[:, 0], m[:, 1]) for ij, m in res if m is not None}
 
 
 # ------------------------------------------------------------------ 기하
