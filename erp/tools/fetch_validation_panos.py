@@ -42,14 +42,19 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--count", type=int, default=40)
 ap.add_argument("--step", type=int, default=5)
 ap.add_argument("--res", default="4k")
+ap.add_argument("--ids", default=None, help="쉼표로 구분한 에셋 이름을 직접 지정(지정하면 --count/--step 은 무시)")
 a = ap.parse_args()
 OUT.mkdir(parents=True, exist_ok=True)
 assets = json.load(get(f"{API}/assets?t=hdris&c=indoor"))
 cand = sorted(k for k, v in assets.items()
               if "indoor" in v["categories"] and "outdoor" not in v["categories"] and "studio" not in v["categories"])
-pick = cand[::a.step][:a.count]
+pick = [k.strip() for k in a.ids.split(",")] if a.ids else cand[::a.step][:a.count]
+bad_ids = [k for k in pick if k not in assets]
+if bad_ids:
+    raise SystemExit(f"없는 에셋: {bad_ids}")
 print(f"후보 {len(cand)}개 중 {len(pick)}개 선택", flush=True)
-manifest = {"source": "https://polyhaven.com/hdris", "license": "CC0", "items": {}}
+MF = OUT.parent / "manifest.json"
+manifest = json.loads(MF.read_text()) if MF.exists() else {"source": "https://polyhaven.com/hdris", "license": "CC0", "items": {}}  # 기존 항목은 보존한다
 for k in pick:
     jpg = OUT / f"{k}.jpg"
     if jpg.exists():
@@ -79,5 +84,5 @@ for k in pick:
     except Exception as e:
         manifest["items"][k] = {"error": repr(e)}
         print(f"FAIL {k}: {e!r}", flush=True)
-(OUT.parent / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+MF.write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
 print("완료:", sum(1 for v in manifest["items"].values() if "error" not in v), "/", len(pick))
