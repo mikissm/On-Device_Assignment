@@ -1,17 +1,14 @@
-# 제공 원본 데이터(챌린지 외 사용·외부 공개 금지, 팀 명단 포함)
-erp/data/
-erp/runs_*.log
-erp/smoke_result.json
-# 환경·가중치·서드파티
-erp/.venv/
-erp/models/torch_home/
-erp/third_party/
+/build/
+/runs/
+# 교수님 배포 원본과 세트는 Jetson에서 별도로 준비한다.
+/data/
+# 원본 가중치, 장치용 TensorRT 엔진 및 로컬 의존성
+/models/
+/third_party/
 __pycache__/
 *.pyc
-# 수정 전(발산 버그 포함) 결과 이미지는 용량 때문에 제외
-erp/runs/s3/*.png
-erp/runs/s4a/*.png
-erp/runs/s3c/*.png
-
-# 외부(CC0) 검증용 파노라마와 합성 세트(재생성 가능, 용량 큼)
-erp/data_ext/
+# 로컬 실측 결과 및 기록
+/RESULTS.md
+/TENSORRT.md
+/benchmark.csv
+/tensorrt.csv

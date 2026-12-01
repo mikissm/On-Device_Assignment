@@ -1,1 +1,0 @@
-{"matcher": "hybrid", "registered": 23, "hfov_est": 76.07688185596876, "total_sec": 11.39, "timing": {"load": 0.053, "sift": 1.574, "match": 0.602, "superpoint": 1.566, "lightglue": 2.601, "ransac": 3.602, "init": 0.0, "assign": 0.149, "ba": 0.427, "place": 0.397, "render": 0.331, "write": 0.088}}

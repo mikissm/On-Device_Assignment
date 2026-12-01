@@ -1,9 +1,0 @@
-/build/
-/runs/
-# 교수님 배포 원본과 세트는 Jetson에서 별도로 준비한다.
-/data/
-# 원본 가중치, 장치용 TensorRT 엔진 및 로컬 의존성
-/models/
-/third_party/
-__pycache__/
-*.pyc

@@ -1,224 +1,156 @@
-# 🌐 Jetson ERP — 원근 사진 24장 → 360° 파노라마
+# Jetson ERP 실행 방법
 
-> 순서·각도·화각을 모르는 사진 24장으로 **2048×1024 ERP 파노라마** 한 장을 만든다.
-> 실행 장치는 **Jetson Orin Nano Super 8GB**, 세트당 제한 시간은 **300초**.
+**한 세트의 PNG를 만들 때는 `make run`, 훈련 10세트를 모두 실행하고 채점할 때는 `make eval`을 사용한다.** 모든 명령은 Jetson 터미널에서 실행한다.
 
-| | |
-|---|---|
-| 마감 | 2026-12-04 (금) |
-| 입력 | `images/`의 864×648 JPG 24장 (파일명 무작위, 포즈·화각 미제공) |
-| 출력 | 2048×1024 8비트 RGB PNG (수평 맞춤 필수, 좌우 방향은 자유) |
-| 점수 | 품질(PSNR 50 + LPIPS 50) × 0.8 + 속도 20 |
-| 0점 조건 | 기울기 5° 이상, 크기 오류, 300초 초과 |
+## 처음 실행할 때
 
-> **현재 최고는 훈련 10세트 평균 95.86점, 새 장소(외부 CC0 파노라마 40세트) 평균 97.93점이고, 새로 받은 70세트도 평균 98.01점입니다. 모두 Jetson 에서 최신 코드로 직접 재서 채점한 값입니다.** 세트당 시간은 노트북 GPU 약 10~11초, **Jetson Orin Nano Super 훈련 10세트 평균 33.4초(최대 40.9초), 새 장소 40세트 39.8초(최대 57.4초), 새 70세트 39.4초(최대 62.3초)**, 한계 300초입니다.
-> 새 장소 검증에서 드러난 대칭 장면의 틀린 간선 문제를 촬영 패턴 기반 간선 검사로 고쳤습니다(92.86 → 97.87). 속도 최적화(RANSAC 화각 2단계 선택, LightGlue 동시 실행)로 Jetson 시간을 40.2초에서 33.3초로 줄였고 점수는 변하지 않았습니다. 새 70세트에서는 최적화를 켠 쪽이 기존 방식보다 세트당 7.8초 빠르고 점수가 같았습니다(98.005 대 98.006). 최종 결과 PNG 는 `erp/runs/final_jetson/`(훈련 10 + 새 장소 40), `erp/runs/new70_jetson/`(새 70)에 있고, 알려진 약점(`sepulchral_chapel_rotunda` 등)은 아래 "새 장소 70세트 추가 검증과 약점"에 정리했습니다.
+팀 Jetson에서는 아래 명령으로 빌드하고 t01을 실행한다. 이 `c++` 폴더가 `cpp-tensorrt` 브랜치의 Git 작업 폴더다.
 
----
-
-## 📍 진행 현황
-
-| 단계 | 내용 | 상태 |
-|:---:|---|:---:|
-| **S0** | 환경 구성, 사전학습 가중치, 오프라인 스모크 테스트 | ✅ 완료 |
-| **S1** | 포즈 기반 ERP 합성기 + 정답 포즈(상한)·공칭 슬롯(하한) 채점 | ✅ 완료 |
-| **S2** | SIFT 매칭 → 회전·화각 추정 → 슬롯 배정 → 번들 조정 → 수평 정렬 | ✅ 완료 (76.28점) |
-| **S3** | SuperPoint + LightGlue 로 교체 후 비교 | ✅ 완료 (87.08점) |
-| **S4** | 미등록 사진 배치(✅), 쌍 검증·하이브리드(✅ 93.06점), 극점 벌점 수정·페더 0.7(✅ 95.59점), t01·t02 추가 개선(⏳) | ⏳ |
-| **S5** | 폴백·시간 예산 정리 | ✅ 완료 (점수 동일 95.86) |
-| **S6** | Jetson 이식, 시간·메모리 실측 | ✅ 완료 (점수 동일, 최대 66초) |
-| **S7** | 속도 최적화 (Jetson 세트당 평균 약 40초 → 목표 25~30초) | ✅ A, A2, B1 완료: 40.2 → 33.4초, Jetson 재측정·채점 완료 |
-
-## 📊 점수 상한과 하한 (훈련 10세트, 공식 `score.py`)
-
-| 변형 | 포즈 정보 | 평균 품질점수 | PSNR | LPIPS |
-|---|---|:---:|:---:|:---:|
-| 정답 포즈 + 추정 이득 | 정답 (진단용) | **96.17** | 40.11 | 0.020 |
-| 정답 포즈 + 정답 이득 | 정답 (진단용) | 95.86 | 35.35 | 0.026 |
-| 공칭 슬롯 + 추정 이득 | 촬영 패턴 각도만 | **25.92** | 18.11 | 0.323 |
-| S2 파이프라인 (SIFT, 입력 사진만) | 추정 | 76.28 | 29.38 | 0.053 |
-| SIFT + 미등록 사진 배치 | 추정 | 92.39 | 36.28 | 0.032 |
-| SuperPoint+LightGlue + 배치 (비율 검증 후) | 추정 | 91.75 | 35.45 | 0.033 |
-| SIFT+LightGlue 하이브리드 + 배치 | 추정 | 93.06 | 37.03 | 0.030 |
-| + 극점 벌점 수정 · 페더 0.7 | 추정 | 95.59 | 37.99 | 0.021 |
-| + 간선 패턴 검사 (훈련 변화 없음) | 추정 | 95.59 | 37.99 | 0.021 |
-| 〃 새 장소 40세트(CC0, 훈련과 다른 장면) | 추정 | 97.87 | 38.49 | 0.019 |
-| **+ 배치 NCC 고역 통과 (천장 회전 식별, 현재 최고)** | 추정 | **95.86** | 37.79 | 0.020 |
-| 〃 새 장소 40세트 | 추정 | **97.93** | 38.66 | 0.019 |
-
-- **상한 약 96점**: 포즈를 정확히 알면 합성·블렌딩은 문제가 아니다. 점수는 **포즈 추정 정확도**가 결정한다.
-- **하한 약 26점**: 손떨림(±5°)을 보정하지 않으면 사진 경계가 어긋난다. 기울기 최댓값이 4.7°로 5° 제한에 근접해, 포즈 추정 없는 폴백은 위험하다.
-- 상한은 `hidden/`의 정답 포즈를 읽는 **진단 전용** 값이며 제출 경로에서 쓸 수 없다. 하한도 사진→슬롯 배정에 정답 순서를 썼다.
-- **S2**: 화각 오차 0.05° 이내, 기울기 최대 1.11°. 24장이 모두 배치된 세트는 97~98점이고, 무늬 없는 사진이 빠진 세트(t01·t02 등)가 점수를 깎는다.
-- 속도 점수는 포함하지 않았다. 세트별 수치와 해석은 [`erp/README.md`](erp/README.md).
-
-## 🧭 구현 방향
-
-생성형 모델이 아니라 **사전학습 매처 + 기하 계산**으로 간다. 사진에 없는 내용을 지어내면 PSNR·LPIPS에 불리하기 때문이다.
-
-```mermaid
-flowchart LR
-    A[사진 24장] --> B[비네팅 보정]
-    B --> C[특징점·매칭<br/>SIFT → SuperPoint+LightGlue]
-    C --> D[쌍별 상대 회전<br/>공통 화각 72~77°]
-    D --> E[슬롯 배정<br/>촬영 패턴 prior]
-    E --> F[번들 조정<br/>회전 24 + 화각 1]
-    F --> G[수평 정렬<br/>패턴 전체 자세 + 소실점]
-    G --> H[노출 보정]
-    H --> I[ERP 합성<br/>2048×1024 PNG]
+```sh
+cd ~/On-Device_Assignment/c++
+make -j2 build
+make run
 ```
 
-- **활용할 사전 지식**: 촬영 슬롯(수평 8 · 위 7 · 아래 7 · 천장 · 바닥), 손떨림 ±5°, 화각 범위, 비네팅 모델
-- **무늬 없는 사진**: 슬롯 가설과 이웃 사진과의 정렬로 배치하되, 모호하면 신뢰도를 유지한다
-- **폴백**: 어느 단계가 실패해도 마지막으로 검증된 해로 유효한 PNG를 낸다
-- **배포**: PyTorch 로 먼저 Jetson 시간을 재고, 병목일 때만 ONNX/TensorRT 를 검토한다
+새로 클론할 때는 원하는 상위 폴더에서 아래 명령을 실행한 뒤 **로컬 파일 준비**를 진행한다. 클론한 폴더를 열면 바로 `Makefile`, `src/`, `include/`가 보인다.
 
-## 🗂️ 저장소 구성
-
-```
-.
-├── README.md              ← 지금 이 문서
-├── setup.sh               가상환경·의존성·가중치 자동 구성
-├── setup_jetson.sh        Jetson 용 환경 보완(기존 torch 유지, Jetson 미검증)
-├── requirements.txt       검증된 의존성 버전
-├── CLAUDE_HANDOFF.md      과제 요약 · 에이전트 인계 메모
-└── erp/
-    ├── README.md          환경·재현 절차·점수 표 (상세)
-    ├── erp_pano/          포즈 기반 ERP 합성기 (geom.py, render.py)
-    ├── run_baselines.py   정답/공칭 포즈 합성 + 공식 score.py 채점 (진단 전용)
-    ├── run_s2.py          제출용 진입점 (사진 폴더 → ERP PNG)
-    ├── eval_s2.py         10세트 실행 + 공식 채점
-    ├── score_fast.py      원본 score.py 와 동일 결과의 빠른 래퍼(개발용)
-    ├── smoke_test.py      환경 스모크 테스트
-    ├── run_smoke.sh       오프라인 실행 스크립트
-    ├── requirements.lock.txt
-    └── models/SHA256SUMS  가중치 해시
+```sh
+git clone --single-branch --branch cpp-tensorrt https://github.com/mikissm/On-Device_Assignment.git erp-cpp
+cd erp-cpp
 ```
 
-## 🚀 빠른 시작
+<details>
+<summary>로컬 파일 준비 · 새 Jetson 또는 새 체크아웃</summary>
 
-```bash
-# 가상환경, PyTorch(CUDA), 의존성, LightGlue, 가중치(SHA256 검증)를 한 번에 구성
-./setup.sh --data-zip ~/Downloads/"Jetson ERP-....zip" --smoke
+교수님 배포본은 팀이 전달받은 원본으로 준비한다. 아래 경로는 모두 클론한 저장소의 루트 기준이다.
 
-# 사진 폴더 → ERP PNG (하이브리드 매칭)
-cd erp && .venv/bin/python run_s2.py --images <사진 폴더> --out out.png --matcher hybrid
+| 위치 | 준비할 파일 |
+| --- | --- |
+| `data/Jetson ERP/` | 교수님 원본 `run_eval.py`, `score.py`, `common.py`와 `sets/t01`~`sets/t10` |
+| `models/torch_home/hub/checkpoints/` | `superpoint_v1.pth`, `superpoint_lightglue_v0-1_arxiv.pth`, `alexnet-owt-7be5be79.pth` |
+| `third_party/LightGlue/` | LightGlue 소스와 라이선스. 사용한 커밋은 `5a650c444718caffc2669dc0094cde908f42dd73`이다. |
+| `models/trt/` | `make models`가 대상 Jetson에서 엔진 10개와 제어 가중치를 생성한다. |
+
+팀 Jetson에 준비된 파일을 새 체크아웃에 복사하려면 **새 체크아웃의 루트**에서 실행한다.
+
+```sh
+prepared='/home/robit-on/On-Device_Assignment/c++'
+cp -a "$prepared/data" "$prepared/models" "$prepared/third_party" .
+make -j2 build
+make run
 ```
 
-**Jetson**: 노트북용 `setup.sh` 를 그대로 쓰지 말고, torch 가 이미 들어 있는 환경(예: `ondevice`)을 활성화한 뒤 `./setup_jetson.sh [--data-zip ...] [--smoke]` 를 쓴다. torch/numpy/opencv 는 교체하지 않는다. **Jetson Orin Nano Super 에서 설치와 스모크, 51세트 실측까지 확인했다.** `--dry-run` 으로 먼저 확인할 수 있다.
+새 장치에서는 JetPack의 CUDA·TensorRT와 OpenCV 개발 헤더, CUDA용 PyTorch가 설치된 `ondevice` 환경을 준비한다. 아래 예시는 `main`을 별도로 받은 경로가 `~/On-Device_Assignment/python`이고, 그곳에서 환경 준비를 마친 경우다. 교수님 배포본을 위 표의 위치에 배치한 뒤 C++ 저장소 루트에서 실행한다. [main 브랜치의 Jetson 환경 준비 스크립트](https://github.com/mikissm/On-Device_Assignment/blob/main/setup_jetson.sh)
 
-`setup.sh` 는 여러 번 실행해도 안전하다. 옵션: `--cpu`, `TORCH_CUDA=cu126 ./setup.sh`, `--help`.
+```sh
+reference="$HOME/On-Device_Assignment/python/erp"
+mkdir -p models/torch_home/hub/checkpoints third_party/LightGlue
+cp -a "$reference/models/torch_home/hub/checkpoints/." models/torch_home/hub/checkpoints/
+cp -a "$reference/third_party/LightGlue/lightglue" "$reference/third_party/LightGlue/LICENSE" "$reference/third_party/LightGlue/README.md" third_party/LightGlue/
+make models
+make -j2 build
+make run
+```
 
-`--offline`은 네트워크 네임스페이스를 분리해 인터넷 없이 가중치를 로딩하는지 확인한다.
+</details>
 
-## ✅ 검증된 로컬 환경
+`make run`의 기본값은 **t01 한 세트**다. 준비된 `data/Jetson ERP/sets/t01/public/images/`의 JPG 24장을 읽고 **`runs/example/t01.png`**에 2048×1024 파노라마를 저장한다. 같은 명령을 다시 실행하면 해당 PNG를 교체한다.
 
-| 항목 | 값 |
-|---|---|
-| Python / PyTorch | 3.12.3 / 2.11.0+cu128 |
-| GPU | RTX 4060 Laptop 8GB (드라이버 595.99.02) |
-| 매처 | SuperPoint + LightGlue (공식 `cvg/LightGlue`, commit `5a650c4`) |
-| 스모크 테스트 | 5종 통과 (GPU · SIFT · SuperPoint+LightGlue FP32/FP16 · LPIPS), 한 쌍 매칭 0.08초 |
+## 10세트 전체를 공식 평가할 때
 
-> 위 수치는 노트북 GPU 기준이다. Jetson 실측은 아래 표를 본다.
+C++ 저장소 루트에서 다음 두 줄을 실행한다.
 
-## 🤖 Jetson 실측 (Orin Nano Super 8GB, MAXN_SUPER, JetPack 7.2.1, torch 2.14.1+cu130)
+```sh
+make eval
+make summary
+```
 
-세트마다 `run_s2.py` 를 새 프로세스로 실행했고(모델 로딩 포함), 모든 세트가 정상 완료됐다. 결과 PNG 를 노트북에서 공식 `score.py` 로 채점했다. 아래 두 표는 **속도 최적화 전 코드**(S5 이전)의 51세트 실측이고, 최신 코드의 훈련 10세트 실측은 표 뒤에 따로 적었다.
+`make eval`은 t01부터 t10까지 차례로 추론하고 교수님 원본 `run_eval.py`와 `score.py`로 시간과 품질을 기록한다. 실행할 때마다 터미널에 새 결과 폴더가 표시된다. 그 안에 세트별 PNG·로그·채점 JSON과 전체 `summary.json`이 있다. `make summary`는 가장 최근에 완료된 공식 평가의 세트별 결과와 평균을 표시한다.
 
-| 구분 | 세트 수 | 시간 평균 | 최대 | 최소 | 점수 평균 (Jetson / 노트북) |
-|---|---:|---:|---:|---:|---|
-| 콜드 첫 실행 (t01) | 1 | 46.9초 | 46.9초 | 46.9초 | — |
-| 훈련 | 10 | 39.2초 | 46.0초 | 33.2초 | 95.86 / 95.86 |
-| 새 장소 (CC0) | 40 | 49.3초 | 66.3초 | 35.8초 | 97.93 / 97.93 |
+이 Jetson에서 전체 평가에는 채점까지 약 **16분**이 걸렸다. 공식 실행 시간은 모델 로딩부터 PNG 저장과 프로세스 종료까지이며 세트당 제한은 300초다. 실측 결과는 10/10 성공, 평균 10.53초, 품질 95.81점이다.
 
-| 하드웨어 (51세트 구간) | 최대 | 평균 |
-|---|---:|---:|
-| RAM (7.5GB, GPU 와 공유) | 약 3.9GB | 약 3.1GB |
-| GPU 사용률 | 99% | 35% |
-| CPU 사용률 | 76% | 17% |
-| 칩 온도 | 59.8°C | 55.7°C |
-| 전력 | 19.5W | 11.2W |
+## 한 세트를 고르거나 저장한 PNG를 채점할 때
 
-최신 코드(A2 + LightGlue 동시 실행, 커밋 `06d786c`) 훈련 10세트 Jetson 실측: 시간 평균 **33.3초**(최대 40.7초, 최소 28.7초), 실패 0건, RAM 최대 4.25GB(스레드 3개로 3.4GB에서 늘었음), GPU 사용률 평균 38%, 온도 최대 60°C. 점수는 A2 까지 Jetson 에서 채점해 95.86 이었고, LightGlue 동시 실행은 매칭 결과를 바꾸지 않아 노트북 새 장소 40세트에서도 세트별 차이가 0.00 이었다(이후 Jetson 재측정에서 직접 채점해 확인했다, 아래 문단).
+| 하고 싶은 일 | 실행 명령 | 결과 |
+| --- | --- | --- |
+| t03의 PNG 생성 | `make run SET=t03` | `runs/example/t03.png` |
+| 방금 만든 t03 PNG 채점 | `make score SET=t03` | `runs/example/t03.score.json` |
+| t03만 새로 실행해 시간·품질 공식 측정 | `make eval-one SET=t03` | `runs/official/` 아래 새 결과 폴더 |
+| 이전 공식 평가 결과 다시 보기 | `make summary RESULT="runs/official/실행폴더"` | 지정한 실행의 세트별 결과와 평균 |
 
-**최신 코드 Jetson 재측정(12-01, 커밋 `06d786c` 이후)**: 훈련 10세트 평균 33.4초(최대 40.9초), 새 장소 40세트 평균 39.8초(최대 57.4초), 50세트 모두 실패 0건. Jetson 에서 만든 PNG 를 노트북에서 `score_fast.py` 로 채점하니 훈련 평균 **95.86**, 새 장소 평균 **97.93** 으로 최적화 전과 같았다. 새 70세트는 최적화 켠 쪽 39.4초 / 98.005, 기존 방식 47.2초 / 98.006 이다. 열 제한(스로틀링) 징후는 없었다(칩 온도 약 58°C, 전원 모드 MAXN_SUPER 유지).
+## 사진 폴더와 출력 경로를 직접 지정할 때
 
-- 가장 느린 세트도 한계의 22% 수준이라 시간 여유가 크다. 새 장소가 훈련보다 느린 이유는 아직 확인하지 않았다.
-- GPU 메모리는 RAM 과 같은 풀이라 따로 재지 못했다.
-- 부팅 직후 GPU 초기화가 한 번 실패해 회색 PNG 가 나온 적이 있다. 이때 종료 코드는 0이었다. S5 에서 CUDA 점검, 등록 장수 검사, CPU 경로를 넣어 막았다(아래 안전장치 절).
+아래 예시는 t03의 사진을 사용한다. 직접 촬영한 JPG 24장을 처리하려면 `IMAGES`에 해당 폴더 경로를 넣는다. `DEBUG`를 지정하면 사진 배치, 단계별 시간, 실제 백엔드도 JSON으로 저장한다.
 
-## ⏱ 속도 최적화 (S7, 진행 중)
+```sh
+make run IMAGES="data/Jetson ERP/sets/t03/public/images" OUT="runs/custom/panorama.png" DEBUG="runs/custom/debug.json"
+```
 
-속도 점수는 `20·ln(300/t)/ln(300/t_best)` 이고 t_best 는 모른다. 시간이 절반이면 약 +4점으로 추정하며, 품질을 깎지 않는 범위에서만 줄인다. 채택 기준은 훈련·새 장소 평균이 각각 0.05점, 개별 세트가 0.5점 넘게 떨어지지 않는 것이다. 시간은 Jetson 에서 잰다.
+위에서 생성한 t03 PNG를 공식 채점기로 채점하는 명령이다. `SET`은 입력 사진에 해당하는 정답 세트로 지정한다.
 
-Jetson 단계별 시간(세트당 초, 훈련 10 / 새 장소 40):
+```sh
+make score SET=t03 OUT="runs/custom/panorama.png" SCORE_JSON="runs/custom/quality.json"
+```
 
-| 단계 | 훈련 | 새 장소 |
-|---|---:|---:|
-| LightGlue 매칭 | 13.2 | 16.2 |
-| RANSAC (회전 추정) | 6.7 | 11.4 |
-| SuperPoint | 5.1 | 5.1 |
-| 번들 조정 | 2.1 | 2.7 |
-| 그 밖 | 약 7 | 약 9 |
-| 합계 | 34.2 | 44.2 |
+## 빌드와 모델 관리
 
-세부 계측(`erp/tools/profile_pairs.py`, Jetson 7세트): LightGlue 는 쌍당 43~78ms 이고 276쌍을 모두 돌린다. 최종 연결이 된 쌍만 돌렸다면 3~6초이므로 시간의 70~80% 가 쓸모없는 쌍에 쓰인다. SIFT 매칭 수로 쌍을 거르면 무늬가 약한 세트(t02)에서 연결을 놓치므로(간선 58개 중 13개) 단독 기준으로는 위험하다.
+| 필요한 작업 | 명령 |
+| --- | --- |
+| 명령 목록 확인 | `make help` |
+| C++·CUDA 소스 변경 후 빌드 | `make -j2 build` |
+| 모든 소스 강제 재빌드 | `make -B -j2 build` |
+| 로컬 체크포인트에서 TensorRT 엔진 재생성 | `make models` |
 
-| 시도 | 내용 | 품질 | Jetson 시간 | 상태 |
-|---|---|---|---|---|
-| A | 화각을 상위 60쌍으로 고른 뒤 전체 쌍은 그 화각 하나로만 RANSAC | 훈련 95.86, 새 장소 97.93 (동일, 화각·간선 일치) | 40.2 → 38.8초 (RANSAC 6.7 → 5.7) | ✅ 채택 (`a4a694d`) |
-| A2 | 화각 선택 때 쌍마다 매칭을 최대 100개만 사용 | 훈련 95.85, 새 장소 97.93 (세트별 최대 -0.13) | 38.8 → 36.4초 (RANSAC 5.7 → 3.1) | ✅ 채택 |
-| B1 | LightGlue 쌍을 스레드·CUDA 스트림 3개로 동시 실행 | 훈련 95.85, 새 장소 97.93 (세트별 차이 0.00, 매칭 결과 동일) | 36.4 → 33.3초 (RAM 최대 3.4 → 4.25GB) | ✅ 채택 |
-| B2 | 점 버리기 끄기, 고정 층수, 특징점 1536·1024개 | 매칭 개수 변화 | 이득 없음 또는 더 느림(고정 층수 1.4~1.8배) | ❌ 기각 |
+일반 실행은 `models/trt/`에 준비된 엔진을 사용한다. `make run`과 `make eval`은 소스가 바뀌면 먼저 다시 빌드한다. 새 엔진을 별도 경로에서 시험하려면 다음처럼 실행한다.
 
-Jetson 에서 A2 로 만든 훈련 10세트 PNG 를 같은 `score.py` 로 채점하니 평균 95.86 (노트북 95.85, 속도 최적화 전 95.86)이었다. A2 는 화각 선택 단계에서만 매칭을 줄이고 최종 RANSAC 은 전체 매칭으로 하므로 간선 정밀도는 같다. 화각이 1° 다르게 고른 세트가 있었지만 번들 조정이 다시 맞춘다.
+```sh
+make models MODEL_OUT="runs/new-models/trt"
+make run SET=t01 MODEL_ROOT="runs/new-models" OUT="runs/new-models/t01.png"
+```
 
-B 실험(`erp/tools/bench_lightglue.py`, Jetson 5세트): 동시 실행 수는 3개가 가장 빠르고(세트당 2.0~3.5초 단축) 4개 이상은 이득이 없거나 느려진다(t01 9.5 → 11.0 → 14.0초). 점 버리기를 끄는 것은 시간 변화가 없고, 고정 층수는 1.4~1.8배 느려진다. 특징점을 1024개로 줄이면 간선은 같았지만 매칭 개수가 크게 달라져(최대 52개) 채택하지 않았다.
+<details>
+<summary>빌드 환경, 소스 구조, 장애 복구 및 개발용 검증</summary>
 
-GPU 가 없을 때의 CPU(SIFT) 경로를 Jetson 에서 시험했다: t01 67.5초(84.62), t10 33.8초(98.43), mutianyu 45.5초로 모두 마감(235초) 안에 정상 완료됐다.
+빌드에는 Jetson의 OpenCV 4.8, CUDA 13.2, cuBLAS, TensorRT 10.16.2, GNU Make와 C++17 컴파일러를 사용한다. `ONDEVICE_ENV`의 기본값은 `~/miniforge3/envs/ondevice`이며 공식 Python 채점과 모델 변환에 사용한다. `TRT_PYTHON`은 JetPack TensorRT 바인딩을 제공하는 `/usr/bin/python3`이다. 일반 추론은 C++/CUDA와 TensorRT로 수행한다.
 
-A 의 이득이 작은 이유: RANSAC 비용은 매칭 수에 비례하는데, 화각을 고르는 데 쓴 매칭 상위 60쌍이 비용이 가장 큰 쌍들이었다.
+| 프로젝트 경로 | 내용 |
+| --- | --- |
+| `data/Jetson ERP/` | 교수님 원본 `run_eval.py`, `score.py`, `common.py` 및 공개 훈련 세트 10개 |
+| `models/trt/` | `superpoint.engine`, LightGlue 층별 엔진 9개, `lightglue_heads.bin` |
+| `models/torch_home/hub/checkpoints/` | 공식 LPIPS 채점용 AlexNet과 변환용 SuperPoint·LightGlue 원본 가중치 |
+| `third_party/LightGlue/` | 오프라인 변환·대조용 LightGlue 소스, 원본 README와 라이선스 |
 
-## 🔎 새 장소 70세트 추가 검증과 약점 (12-01, Jetson 실측)
+Make 변수 `CUDA_HOME`, `CUDA_ARCH`, `OPENCV_INCLUDE`로 빌드 환경을 변경할 수 있다. 변환에 사용한 패키지의 원본과 라이선스는 [LightGlue README](https://github.com/cvg/LightGlue/blob/5a650c444718caffc2669dc0094cde908f42dd73/README.md)와 [LICENSE](https://github.com/cvg/LightGlue/blob/5a650c444718caffc2669dc0094cde908f42dd73/LICENSE)에 있다.
 
-Poly Haven CC0 파노라마 70개를 더 받아 같은 방식으로 세트를 만들고(`erp/tools/fetch_validation_panos.py`, `make_validation_sets.sh`; 원본은 `erp/data_ext/`, git 제외), Jetson 에서 최신 코드로 돌려 PNG 를 노트북에서 `score_fast.py` 로 채점했다. 결과 PNG 는 `erp/runs/new70_jetson/` 에 있다(최적화 켠 쪽).
+## 소스 구조
 
-| | 최적화(A2 켬) | 기존 방식(`ERP_COARSE_PAIRS=0`) |
-|---|---|---|
-| 평균 품질 | 98.005 | 98.006 |
-| Jetson 평균 시간 | **39.4초** (최대 62.3초) | 47.2초 (최대 66.8초) |
-| 실패 | 0 / 70 | 0 / 70 |
+세 기능의 공용 헤더는 `include/erp/`에 있다. 실행 흐름은 `src/app/worker.cpp`에서 볼 수 있다. 각 기능의 내부 헤더와 CUDA 커널은 해당 구현과 같은 폴더에 둔다.
 
-- 세트별 점수 차이가 0.5점을 넘는 세트는 없다. 노트북 결과(98.00)와도 같다. A2 는 점수를 건드리지 않고 세트당 약 7.8초(17%) 줄인다.
-- **약한 장면(두 방식 공통)**: `drachenfels_cellar` 93.45, `glass_passage` 96.12, `concrete_tunnel_02` 96.25. 앞선 20세트의 `metro_vijzelgracht` 49.1(등록 13장)과 `unfinished_office_night` 66.7(등록 9장)은 특징점이 부족한 장면이다.
-- **불안정한 장면 `sepulchral_chapel_rotunda`**: 기존 방식 81.2, A2 57.4. 화각을 하나씩 고정해 보면 73·76·77 은 약 79점, 72·74·75 는 약 57점으로 **두 갈래**로 갈린다(화각 점수는 3003 대 2966으로 구분 불가). 기존 방식이 76 을 고른 것도 28956 대 28890 이라는 근소한 차이 덕이라 사실상 반반이다. 원인은 대칭 장면에서 인접 슬롯(19·20)의 사진 배정이 한 칸 밀리는 것이다. 슬롯 편차가 큰 사진을 빼는 검증은 정상 세트(`lythwood_room` 12.5°)도 걸려 쓸 수 없었고, 화각 재확인도 이 두 갈래를 막지 못한다. A2 는 유지하고 알려진 약점으로 둔다(90세트 중 1건).
+| 파일 | 역할 |
+| --- | --- |
+| `src/app/run_s2.cpp` | 초기 PNG 저장, 별도 작업 프로세스 실행, 시간 제한과 대체 경로 처리 |
+| `src/app/worker.cpp` | 이미지 읽기, 매칭·기하·배치·렌더링 연결, 진단 JSON 작성 |
+| `src/matching/matching.cpp`, `src/matching/sift_cuda.cu` | RootSIFT, SuperPoint, 가변 특징점 수와 조기 종료를 지원하는 LightGlue, CUDA 스트림 3개를 사용하는 쌍 매칭 |
+| `src/matching/superpoint.cu`, `src/matching/lightglue.cu` | 특징점 검출·샘플링과 LightGlue 매칭 제어 |
+| `src/matching/trt_runtime.cpp` | TensorRT 엔진 로딩과 CUDA 스트림별 추론 실행 |
+| `src/geometry/geometry.cpp`, `src/geometry/geometry_cuda.cu` | 화각 후보 선택, 회전 RANSAC, 촬영 패턴 기반 간선 검사, 슬롯 배정, 번들 조정, 수평 정렬 |
+| `src/render/place.cpp` | 저해상도 합성 영상과 미등록 사진의 국소 밝기 패턴 비교, 빈 슬롯 배정 |
+| `src/render/render.cpp`, `src/render/render_cuda.cu` | 사진별 밝기 보정, 픽셀 투영·양선형 보간·가중 블렌딩의 CPU 및 CUDA 경로 |
 
-## 🛟 실패해도 점수를 남기는 안전장치 (`erp/run_s2.py`)
+밝기 보정은 GPU에서 겹침 통계를 집계한다. 기하 계산은 기본적으로 CPU를 사용한다. `ERP_RANSAC=cuda`로 실행하면 CUDA에서 회전 후보의 인라이어 수를 계산한다. 이 옵션의 비교 측정은 검증 결과에 포함했다.
 
-실패하거나 300초를 넘기면 0점이라서, 진입점은 부모(감독)와 자식(실제 처리) 프로세스로 나뉜다. 항상 유효한 2048×1024 PNG 를 남기고 종료 코드는 0이다.
+## 장애 시 동작
 
-| 단계 | 조건 | 마감(시작 기준) |
-|---|---|---:|
-| 1 하이브리드(CUDA) | 기본 경로 | 190초 |
-| 2 SIFT(CUDA) | 1 이 예외, 시간 초과, 등록 4장 미만일 때 | 255초 |
-| 3 공칭 포즈 렌더 | 2 까지 실패할 때(연결된 사진 4장 미만 등) | 285초 |
-| 4 회색 PNG | 모두 실패할 때(시작 직후 미리 써 둠) | — |
+실행기는 출력 경로에 회색 PNG를 먼저 저장한다. 작업 프로세스는 별도 임시 폴더에 결과를 작성한다. 정상 종료와 PNG 재디코딩을 확인한 뒤 최종 출력 파일을 원자적으로 교체한다. 작업이 멈추면 부모 프로세스가 해당 작업을 종료한다.
 
-- 자식이 시작할 때 CUDA 를 작은 연산으로 점검한다. 실패하면 한 번 재시도하고, 그래도 안 되면 CPU 로 내려 SIFT 만 쓴다(노트북 CPU 에서 약 38초).
-- 자식이 정상 종료해도 등록 사진이 4장 미만이면 실패로 본다. Jetson 에서 GPU 초기화가 실패했을 때 회색 PNG 가 종료 코드 0으로 통과하던 문제를 막기 위해서다.
-- 고장 주입 시험(`ERP_FAULT`, `ERP_TIME_SCALE`)으로 하이브리드 예외, 하이브리드 멈춤, 모든 매처 예외, CUDA 불가, 사진 3장·8장, 전체 실패를 확인했다. 어느 경우에도 유효한 PNG 가 나왔다.
-- 감독 구조 때문에 세트당 약 2초(노트북) 늘어난다. 훈련 10세트 점수는 95.86 으로 같다.
+기본 하이브리드의 누적 제한은 190초, GPU SIFT는 255초, CPU SIFT는 235초, 공칭 포즈 렌더는 285초다. CUDA 초기화 실패 시 한 번 재시도한 뒤 CPU SIFT와 CPU 공칭 렌더를 시도한다. 엔진을 읽을 수 없으면 GPU SIFT를 시도한다. 모든 단계가 실패하면 초기 회색 PNG가 남고 진단 JSON의 `matcher`는 `gray`가 된다. 품질 평가에서는 공칭·회색 출력과 정상 하이브리드 출력을 구분한다.
 
-## ❓ 아직 열려 있는 것
+## 개발용 검증
 
-- **Jetson**: 부팅 직후 GPU 초기화 실패가 재발하는지(원인 미확인), 속도 점수 환산
-- **속도 점수**: 품질 10점 미만 세트를 평균 시간 공식과 어떻게 결합하는지 (조교 문의 필요)
-- **SIFT 한계**: 무늬 없는 사진(흰 벽·천장)의 등록 성공률
+`tools/validate.py`는 단계별 처리 시간과 매칭 통계를 수집한다. `score_fast.py`는 개발 중 빠른 재채점에 사용할 수 있다. 공식 성적은 `make eval`이 생성한 `summary.json`에서 확인한다.
 
-## 🔒 데이터와 라이선스
+```sh
+python3 tools/validate.py --sets "data/Jetson ERP/sets" --out runs/dev-train10
+```
 
-- 제공 데이터는 **챌린지 외 사용·외부 공개 금지**다. 이 저장소에는 포함하지 않는다 (`data/`, `runs/` 제외).
-- 팀원 명단 파일도 올리지 않는다.
-- **SuperPoint 가중치는 제한(비상업) 라이선스**다. 저장소 공개 전 확인이 필요하다. LightGlue 가중치는 Apache-2.0.
-- 가중치는 저장소에 없으며 `erp/README.md` 절차로 받는다.
+</details>

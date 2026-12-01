@@ -1,1 +1,0 @@
-{"registered": 24, "hfov_est": 74.6809737680736, "total_sec": 6.44, "timing": {"load": 0.054, "sift": 1.47, "match": 0.868, "ransac": 2.601, "init": 0.0, "assign": 0.169, "ba": 0.849, "render": 0.371, "write": 0.058}}
