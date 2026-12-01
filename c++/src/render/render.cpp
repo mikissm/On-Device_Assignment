@@ -1,0 +1,170 @@
+#include "render_internal.hpp"
+#include <algorithm>
+#include <stdexcept>
+
+namespace erp::detail {
+std::vector<Direction> directions(int width) {
+    int h = width / 2;
+    std::vector<float> sn(width), cs(width);
+    for (int x = 0; x < width; ++x) {
+        double lon = ((x + 0.5) / width - 0.5) * 2 * CV_PI;
+        sn[x] = std::sin(lon);
+        cs[x] = std::cos(lon);
+    }
+    std::vector<Direction> dirs(width * h);
+    for (int y = 0; y < h; ++y) {
+        double lat = (0.5 - (y + 0.5) / h) * CV_PI;
+        float sy = std::sin(lat), cy = std::cos(lat);
+        for (int x = 0; x < width; ++x)
+            dirs[y * width + x] = {cy * sn[x], sy, cy * cs[x]};
+    }
+    return dirs;
+}
+
+Camera camera(const cv::Matx33d &rotation) {
+    Camera c;
+    std::copy(rotation.val, rotation.val + 9, c.r);
+    return c;
+}
+
+Intrinsics intrinsics(cv::Size size, double hfov) {
+    if (size.width < 2 || size.height < 2 || !(hfov > 0 && hfov < 180))
+        throw std::invalid_argument("invalid pinhole intrinsics");
+    return {size.width, size.height, static_cast<float>(size.width / (2 * std::tan(hfov * CV_PI / 360))),
+            (size.width - 1) * 0.5f, (size.height - 1) * 0.5f};
+}
+
+std::vector<float> vignetteScale(const Intrinsics &k) {
+    std::vector<float> vig(k.w * k.h);
+    for (int y = 0; y < k.h; ++y) {
+        float v = (y / k.cy - 1.f) * k.h / k.w;
+        for (int x = 0; x < k.w; ++x) {
+            float u = x / k.cx - 1.f;
+            vig[y * k.w + x] = 1.f / (255.f * (1.f - 0.18f * (u * u + v * v)));
+        }
+    }
+    return vig;
+}
+
+std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n) {
+    std::vector<Color> gains(n, {1, 1, 1});
+    const int edges =
+        std::count_if(stats.begin(), stats.end(), [](const auto &s) { return s.count >= 500; });
+    if (!edges)
+        return gains;
+    cv::Mat1d design(edges + 1, n, 0.0), rhs(edges + 1, 3, 0.0);
+    int row = 0, p = 0;
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j, ++p) {
+            const auto &s = stats[p];
+            if (s.count < 500)
+                continue;
+            design(row, i) = 1;
+            design(row, j) = -1;
+            rhs(row, 0) = std::log(s.b1 / s.b2);
+            rhs(row, 1) = std::log(s.g1 / s.g2);
+            rhs(row, 2) = std::log(s.r1 / s.r2);
+            ++row;
+        }
+    design.row(row).setTo(10);
+    cv::Mat1d pinv;
+    cv::invert(design, pinv, cv::DECOMP_SVD);
+    cv::Mat1d sol = pinv * rhs;
+    for (int i = 0; i < n; ++i)
+        gains[i] = {float(std::exp(sol(i, 0))), float(std::exp(sol(i, 1))), float(std::exp(sol(i, 2)))};
+    return gains;
+}
+
+static std::vector<Color> cpuGains(const std::vector<cv::Mat> &images, const std::vector<Camera> &cams,
+                                   Intrinsics k, const std::vector<float> &vig) {
+    const auto dirs = directions(512);
+    int n = images.size(), pixels = dirs.size();
+    std::vector<std::vector<Color>> vals(n, std::vector<Color>(pixels, {-1, -1, -1}));
+    cv::parallel_for_(cv::Range(0, n), [&](const auto &range) {
+        for (int i = range.start; i < range.end; ++i)
+            for (int p = 0; p < pixels; ++p) {
+                float x, y;
+                if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.15f) {
+                    Color v = sample(images[i].data, vig.data(), k, x, y);
+                    if (inExposureRange(v))
+                        vals[i][p] = v;
+                }
+            }
+    });
+    std::vector<Overlap> stats(n * (n - 1) / 2);
+    cv::parallel_for_(cv::Range(0, n), [&](const auto &range) {
+        for (int i = range.start; i < range.end; ++i)
+            for (int j = i + 1; j < n; ++j) {
+                auto &s = stats[i * (2 * n - i - 1) / 2 + j - i - 1];
+                for (int p = 0; p < pixels; ++p) {
+                    Color a = vals[i][p], b = vals[j][p];
+                    if (a.b < 0 || b.b < 0)
+                        continue;
+                    ++s.count;
+                    s.b1 += a.b;
+                    s.g1 += a.g;
+                    s.r1 += a.r;
+                    s.b2 += b.b;
+                    s.g2 += b.g;
+                    s.r2 += b.r;
+                }
+            }
+    });
+    return fitGains(stats, n);
+}
+
+cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d> &poses, double hfov,
+               int width, float power, bool gpu, bool correctGains, cv::Mat *weights) {
+    if (input.empty() || input.size() != poses.size())
+        throw std::invalid_argument("render requires one pose per image");
+    Intrinsics k = intrinsics(input.front().size(), hfov);
+    std::vector<cv::Mat> images;
+    std::vector<Camera> cams;
+    for (size_t i = 0; i < input.size(); ++i) {
+        if (input[i].type() != CV_8UC3 || input[i].size() != input.front().size())
+            throw std::invalid_argument("render expects same-sized BGR images");
+        images.push_back(input[i].isContinuous() ? input[i] : input[i].clone());
+        cams.push_back(camera(poses[i]));
+    }
+    if (gpu)
+        return renderCuda(images, cams, k, width, power, correctGains, weights);
+    auto dirs = directions(width);
+    auto vig = vignetteScale(k);
+    auto gains =
+        correctGains ? cpuGains(images, cams, k, vig) : std::vector<Color>(images.size(), {1, 1, 1});
+    cv::Mat out(width / 2, width, CV_8UC3);
+    if (weights)
+        weights->create(out.size(), CV_32F);
+    cv::parallel_for_(cv::Range(0, out.rows), [&](const auto &range) {
+        for (int y = range.start; y < range.end; ++y)
+            for (int x = 0; x < width; ++x) {
+                int p = y * width + x;
+                Color acc{};
+                float sum = 0;
+                for (size_t i = 0; i < cams.size(); ++i) {
+                    float u, v;
+                    if (!project(dirs[p], cams[i], k, u, v))
+                        continue;
+                    float w = std::pow(edgeWeight(u, v, k), power) + 1.e-4f;
+                    Color c = sample(images[i].data, vig.data(), k, u, v);
+                    acc.b += w * c.b / gains[i].b;
+                    acc.g += w * c.g / gains[i].g;
+                    acc.r += w * c.r / gains[i].r;
+                    sum += w;
+                }
+                out.ptr<cv::Vec3b>(y)[x] = {encodeByte(acc.b, sum), encodeByte(acc.g, sum),
+                                            encodeByte(acc.r, sum)};
+                if (weights)
+                    weights->ptr<float>(y)[x] = sum;
+            }
+    });
+    return out;
+}
+} // namespace erp::detail
+
+namespace erp {
+cv::Mat renderPanorama(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,
+                       double hfov, bool useGpu, bool correctGains) {
+    return detail::render(images, poses, hfov, 2048, 0.7f, useGpu, correctGains, nullptr);
+}
+} // namespace erp

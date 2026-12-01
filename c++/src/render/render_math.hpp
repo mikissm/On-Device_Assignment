@@ -1,0 +1,80 @@
+#pragma once
+#include <cmath>
+
+#ifdef __CUDACC__
+#define ERP_HD __host__ __device__
+#else
+#define ERP_HD
+#endif
+
+namespace erp::detail {
+struct Color {
+    float b, g, r;
+};
+struct Direction {
+    float x, y, z;
+};
+struct Camera {
+    float r[9];
+};
+struct Intrinsics {
+    int w, h;
+    float f, cx, cy;
+};
+struct Overlap {
+    float count, b1, g1, r1, b2, g2, r2;
+};
+struct Moments {
+    float n, a, b, aa, bb, ab;
+};
+
+ERP_HD inline bool project(Direction d, const Camera &cam, const Intrinsics &k, float &x, float &y) {
+    const float *r = cam.r;
+    float z = d.x * r[2] + d.y * r[5] + d.z * r[8];
+    if (z <= 0.001f)
+        return false;
+    x = k.f * (d.x * r[0] + d.y * r[3] + d.z * r[6]) / z + k.cx;
+    y = k.cy - k.f * (d.x * r[1] + d.y * r[4] + d.z * r[7]) / z;
+    return x >= 0 && x <= k.w - 1 && y >= 0 && y <= k.h - 1;
+}
+
+ERP_HD inline float edgeWeight(float x, float y, const Intrinsics &k) {
+    return fminf(fminf(x, k.w - 1 - x) / k.cx, fminf(y, k.h - 1 - y) / k.cy);
+}
+
+ERP_HD inline Color sample(const unsigned char *src, const float *vig, const Intrinsics &k, float x,
+                           float y) {
+    int x0 = int(x), y0 = int(y);
+    int x1 = x0 + (x0 + 1 < k.w), y1 = y0 + (y0 + 1 < k.h);
+    const int offsets[] = {y0 * k.w + x0, y0 * k.w + x1, y1 * k.w + x0, y1 * k.w + x1};
+    float fx = x - x0, fy = y - y0;
+    const float weights[] = {(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
+    Color out{};
+    for (int i = 0; i < 4; ++i) {
+        int p = offsets[i];
+        float weight = weights[i] * vig[p];
+        out.b += src[3 * p] * weight;
+        out.g += src[3 * p + 1] * weight;
+        out.r += src[3 * p + 2] * weight;
+    }
+    return out;
+}
+
+ERP_HD inline float sampleGray(const float *src, const Intrinsics &k, float x, float y) {
+    int x0 = int(x), y0 = int(y), x1 = x0 + (x0 + 1 < k.w), y1 = y0 + (y0 + 1 < k.h);
+    float dx = x - x0, dy = y - y0;
+    return (1 - dy) * ((1 - dx) * src[y0 * k.w + x0] + dx * src[y0 * k.w + x1]) +
+           dy * ((1 - dx) * src[y1 * k.w + x0] + dx * src[y1 * k.w + x1]);
+}
+
+ERP_HD inline bool inExposureRange(Color p) {
+    return p.b > 0.04f && p.b < 0.97f && p.g > 0.04f && p.g < 0.97f && p.r > 0.04f && p.r < 0.97f;
+}
+
+ERP_HD inline unsigned char encodeByte(float accum, float weight) {
+    return weight > 1.e-8f
+               ? static_cast<unsigned char>(fminf(fmaxf(accum / weight, 0.f), 1.f) * 255.f + 0.5f)
+               : 0;
+}
+} // namespace erp::detail
+#undef ERP_HD
