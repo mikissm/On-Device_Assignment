@@ -1,0 +1,130 @@
+{
+  "means": {
+    "make_run_seconds": 12.5012,
+    "score": 96.555,
+    "psnr": 38.511,
+    "lpips": 0.01723
+  },
+  "sets": [
+    {
+      "set": "t01",
+      "make_run_seconds": 16.04,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 85.43,
+      "psnr": 30.383,
+      "lpips": 0.0303,
+      "tilt_deg": 0.214,
+      "passed": true
+    },
+    {
+      "set": "t02",
+      "make_run_seconds": 11.304,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 92.93,
+      "psnr": 32.964,
+      "lpips": 0.0198,
+      "tilt_deg": 0.859,
+      "passed": true
+    },
+    {
+      "set": "t03",
+      "make_run_seconds": 11.929,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 98.74,
+      "psnr": 40.834,
+      "lpips": 0.0126,
+      "tilt_deg": 0.579,
+      "passed": true
+    },
+    {
+      "set": "t04",
+      "make_run_seconds": 11.781,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 98.22,
+      "psnr": 40.852,
+      "lpips": 0.0178,
+      "tilt_deg": 0.539,
+      "passed": true
+    },
+    {
+      "set": "t05",
+      "make_run_seconds": 11.758,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 98.76,
+      "psnr": 41.77,
+      "lpips": 0.0124,
+      "tilt_deg": 0.699,
+      "passed": true
+    },
+    {
+      "set": "t06",
+      "make_run_seconds": 11.965,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 97.98,
+      "psnr": 37.115,
+      "lpips": 0.0202,
+      "tilt_deg": 0.34,
+      "passed": true
+    },
+    {
+      "set": "t07",
+      "make_run_seconds": 13.078,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 98.05,
+      "psnr": 34.763,
+      "lpips": 0.0136,
+      "tilt_deg": 0.726,
+      "passed": true
+    },
+    {
+      "set": "t08",
+      "make_run_seconds": 12.175,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 98.74,
+      "psnr": 42.737,
+      "lpips": 0.0126,
+      "tilt_deg": 1.052,
+      "passed": true
+    },
+    {
+      "set": "t09",
+      "make_run_seconds": 11.958,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 98.2,
+      "psnr": 44.281,
+      "lpips": 0.018,
+      "tilt_deg": 0.434,
+      "passed": true
+    },
+    {
+      "set": "t10",
+      "make_run_seconds": 13.024,
+      "matcher": "hybrid",
+      "backend": "tensorrt",
+      "device": "cuda",
+      "score": 98.5,
+      "psnr": 39.411,
+      "lpips": 0.015,
+      "tilt_deg": 0.977,
+      "passed": true
+    }
+  ]
+}

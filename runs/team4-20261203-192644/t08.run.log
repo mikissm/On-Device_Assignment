@@ -1,0 +1,2 @@
+matcher=hybrid device=cuda backend=tensorrt wall_sec=12.1162
+PNG: runs/team4-20261203-192644/t08.png

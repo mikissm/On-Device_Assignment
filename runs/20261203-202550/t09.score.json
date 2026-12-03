@@ -1,0 +1,51 @@
+{
+  "pred": "runs/20261203-202550/t09.png",
+  "set": "data/Jetson ERP/sets/t09",
+  "size_ok": true,
+  "align_yaw_deg": 359.909,
+  "align_pitch_deg": 0.43,
+  "align_roll_deg": -0.06,
+  "align_ncc": 0.9998,
+  "tilt_deg": 0.434,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0047,
+    1.0095,
+    1.0109
+  ],
+  "seam_ratio": 0.971,
+  "seam_hint_ok": true,
+  "psnr": 44.281,
+  "lpips": 0.018,
+  "ssim_ref": 0.9889,
+  "faces": {
+    "front": {
+      "psnr": 41.86,
+      "lpips": 0.0164
+    },
+    "right": {
+      "psnr": 44.98,
+      "lpips": 0.0149
+    },
+    "back": {
+      "psnr": 44.02,
+      "lpips": 0.0147
+    },
+    "left": {
+      "psnr": 45.75,
+      "lpips": 0.0276
+    },
+    "top": {
+      "psnr": 45.26,
+      "lpips": 0.0198
+    },
+    "bottom": {
+      "psnr": 45.42,
+      "lpips": 0.0134
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 48.2,
+  "score": 98.2
+}

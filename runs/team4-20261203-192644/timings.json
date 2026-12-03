@@ -1,0 +1,72 @@
+[
+  {
+    "set": "t01",
+    "make_run_seconds": 16.04,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t02",
+    "make_run_seconds": 11.304,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t03",
+    "make_run_seconds": 11.929,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t04",
+    "make_run_seconds": 11.781,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t05",
+    "make_run_seconds": 11.758,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t06",
+    "make_run_seconds": 11.965,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t07",
+    "make_run_seconds": 13.078,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t08",
+    "make_run_seconds": 12.175,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t09",
+    "make_run_seconds": 11.958,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  },
+  {
+    "set": "t10",
+    "make_run_seconds": 13.024,
+    "matcher": "hybrid",
+    "backend": "tensorrt",
+    "device": "cuda"
+  }
+]
