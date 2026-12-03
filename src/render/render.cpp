@@ -1,6 +1,7 @@
 #include "render_internal.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <opencv2/imgproc.hpp>
 
 namespace erp::detail {
 std::vector<Direction> directions(int width) {
@@ -165,6 +166,11 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
 namespace erp {
 cv::Mat renderPanorama(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,
                        double hfov, bool useGpu, bool correctGains) {
-    return detail::render(images, poses, hfov, 2048, 0.7f, useGpu, correctGains, nullptr);
+    // Keep the CPU fallback unchanged; the supersampled CUDA path is validated on Jetson.
+    if (!useGpu)
+        return detail::render(images, poses, hfov, 2048, 0.7f, false, correctGains, nullptr);
+    cv::Mat out = detail::render(images, poses, hfov, 4096, 0.7f, true, correctGains, nullptr);
+    cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
+    return out;
 }
 } // namespace erp

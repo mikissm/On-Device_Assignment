@@ -60,6 +60,32 @@ ERP_HD inline Color sample(const unsigned char *src, const float *vig, const Int
     return out;
 }
 
+// Final-render bicubic: Keys alpha=-0.75, border replication.
+ERP_HD inline float cubicWeight(float d) {
+    d = fabsf(d);
+    if (d <= 1.f) return ((1.25f * d - 2.25f) * d) * d + 1.f;
+    if (d < 2.f) return ((-0.75f * d + 3.75f) * d - 6.f) * d + 3.f;
+    return 0.f;
+}
+ERP_HD inline Color sampleCubic(const unsigned char *src, const float *vig,
+                                const Intrinsics &k, float x, float y) {
+    int bx = int(floorf(x)), by = int(floorf(y));
+    Color out{};
+    for (int j = -1; j <= 2; ++j) {
+        int yy = by + j; yy = yy < 0 ? 0 : (yy >= k.h ? k.h - 1 : yy);
+        float wy = cubicWeight(y - (by + j));
+        for (int i = -1; i <= 2; ++i) {
+            int xx = bx + i; xx = xx < 0 ? 0 : (xx >= k.w ? k.w - 1 : xx);
+            int p = yy * k.w + xx;
+            float weight = wy * cubicWeight(x - (bx + i)) * vig[p];
+            out.b += src[3 * p] * weight;
+            out.g += src[3 * p + 1] * weight;
+            out.r += src[3 * p + 2] * weight;
+        }
+    }
+    return out;
+}
+
 ERP_HD inline float sampleGray(const float *src, const Intrinsics &k, float x, float y) {
     int x0 = int(x), y0 = int(y), x1 = x0 + (x0 + 1 < k.w), y1 = y0 + (y0 + 1 < k.h);
     float dx = x - x0, dy = y - y0;

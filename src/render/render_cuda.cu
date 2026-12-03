@@ -107,7 +107,7 @@ __global__ void measureOverlaps(const Color *samples, const int2 *pairs, int pix
 
 __global__ void blend(const unsigned char *images, const float *vig, const Camera *cams,
                       const Color *gains, const Direction *dirs, Intrinsics k, int pixels, int n,
-                      float power, unsigned char *out, float *weights) {
+                      float power, bool cubic, unsigned char *out, float *weights) {
     int p = blockIdx.x * blockDim.x + threadIdx.x;
     if (p >= pixels)
         return;
@@ -119,7 +119,9 @@ __global__ void blend(const unsigned char *images, const float *vig, const Camer
         if (!project(d, cams[i], k, x, y))
             continue;
         float w = powf(edgeWeight(x, y, k), power) + 1.e-4f;
-        Color c = sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y), g = gains[i];
+        Color c = cubic ? sampleCubic(images + size_t(i) * k.w * k.h * 3, vig, k, x, y)
+                        : sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y);
+        Color g = gains[i];
         acc.b += w * c.b / g.b;
         acc.g += w * c.g / g.g;
         acc.r += w * c.r / g.r;
@@ -252,7 +254,8 @@ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera>
     DeviceBuffer<unsigned char> output(3 * pixels);
     DeviceBuffer<float> wsum(weights ? pixels : 0);
     blend<<<(pixels + threads - 1) / threads, threads>>>(packed.ptr, inverseVig.ptr, cams.ptr, gains.ptr,
-                                                         gpuDirs.ptr, k, pixels, n, power, output.ptr,
+                                                         gpuDirs.ptr, k, pixels, n, power,
+                                                         (width == 4096), output.ptr,
                                                          wsum.ptr);
     check(cudaGetLastError(), "ERP blend");
     cv::Mat out(width / 2, width, CV_8UC3);
