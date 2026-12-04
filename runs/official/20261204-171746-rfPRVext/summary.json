@@ -1,0 +1,108 @@
+{
+  "cmd": "./build/run_s2 --images \"{images}\" --out \"{out}\"",
+  "limit_s": 300.0,
+  "mean_seconds": 7.02,
+  "sets": [
+    {
+      "set": "t01",
+      "seconds": 7.57,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 40.456,
+      "lpips": 0.0111,
+      "tilt_deg": 0.222,
+      "score": 98.89
+    },
+    {
+      "set": "t02",
+      "seconds": 6.9,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 43.023,
+      "lpips": 0.0068,
+      "tilt_deg": 0.86,
+      "score": 99.32
+    },
+    {
+      "set": "t03",
+      "seconds": 6.12,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 42.336,
+      "lpips": 0.009,
+      "tilt_deg": 0.575,
+      "score": 99.1
+    },
+    {
+      "set": "t04",
+      "seconds": 6.26,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 44.257,
+      "lpips": 0.0077,
+      "tilt_deg": 0.545,
+      "score": 99.23
+    },
+    {
+      "set": "t05",
+      "seconds": 6.61,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 42.911,
+      "lpips": 0.0067,
+      "tilt_deg": 0.693,
+      "score": 99.33
+    },
+    {
+      "set": "t06",
+      "seconds": 7.52,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 42.165,
+      "lpips": 0.01,
+      "tilt_deg": 0.347,
+      "score": 99.0
+    },
+    {
+      "set": "t07",
+      "seconds": 7.97,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 35.661,
+      "lpips": 0.0102,
+      "tilt_deg": 0.727,
+      "score": 98.98
+    },
+    {
+      "set": "t08",
+      "seconds": 7.07,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 43.29,
+      "lpips": 0.0081,
+      "tilt_deg": 1.05,
+      "score": 99.19
+    },
+    {
+      "set": "t09",
+      "seconds": 6.36,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 45.266,
+      "lpips": 0.0084,
+      "tilt_deg": 0.437,
+      "score": 99.16
+    },
+    {
+      "set": "t10",
+      "seconds": 7.86,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 41.251,
+      "lpips": 0.0093,
+      "tilt_deg": 0.986,
+      "score": 99.07
+    }
+  ],
+  "mean_quality": 99.13
+}
