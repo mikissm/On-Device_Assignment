@@ -1,0 +1,717 @@
+diff --git a/Makefile b/Makefile
+index 07ed3c3..f9d18d0 100644
+--- a/Makefile
++++ b/Makefile
+@@ -23,9 +23,9 @@ CUDA_LIBS := -L$(CUDA_HOME)/lib64 -Wl,-rpath,$(CUDA_HOME)/lib64 -lcudart
+ RUNNER_OBJECT := $(BUILD)/app/run_s2.o
+ WORKER_OBJECTS := $(addprefix $(BUILD)/, \
+ 	app/worker.o \
+-	geometry/geometry.o geometry/geometry_cuda.o \
++	geometry/geometry.o geometry/photometric.o geometry/geometry_cuda.o \
+ 	matching/matching.o matching/trt_runtime.o matching/sift_cuda.o matching/superpoint.o matching/lightglue.o \
+-	render/render.o render/render_cuda.o render/place.o)
++	render/render.o render/radiometry.o render/render_cuda.o render/place.o)
+ 
+ .DEFAULT_GOAL := build
+ .PHONY: all build run score eval eval-one summary help models trt-models
+diff --git a/include/erp/geometry.hpp b/include/erp/geometry.hpp
+index 69626e1..3f5e738 100644
+--- a/include/erp/geometry.hpp
++++ b/include/erp/geometry.hpp
+@@ -17,6 +17,9 @@ struct Solution {
+ std::vector<cv::Matx33d> slotPoses();
+ Solution solveGeometry(const Matches& matches, int imageCount, cv::Size size, double minRatio, bool useGpu = true);
+ 
++void refinePhotometric(const std::vector<cv::Mat>& images, const Solution& registered,
++                       std::map<int, cv::Matx33d>& poses);
++
+ // Minimum-cost one-to-one assignment. Unassigned rows have index -1.
+ std::vector<int> assignMinimumCost(const std::vector<std::vector<double>>& costs);
+ }
+diff --git a/src/app/worker.cpp b/src/app/worker.cpp
+index c692ae0..a0b4cb7 100644
+--- a/src/app/worker.cpp
++++ b/src/app/worker.cpp
+@@ -123,6 +123,8 @@ int main(int argc, char** argv) {
+                 allPoses.insert(added.begin(), added.end());
+             }
+             tick("place");
++            refinePhotometric(images, solution, allPoses);
++            tick("photometric");
+         }
+         std::vector<cv::Mat> views;
+         std::vector<cv::Matx33d> rotations;
+diff --git a/src/geometry/photometric.cpp b/src/geometry/photometric.cpp
+new file mode 100644
+index 0000000..f17e9f2
+--- /dev/null
++++ b/src/geometry/photometric.cpp
+@@ -0,0 +1,177 @@
++#include "erp/geometry.hpp"
++#include <opencv2/calib3d.hpp>
++#include <opencv2/imgproc.hpp>
++#include <algorithm>
++#include <cmath>
++
++namespace erp {
++namespace {
++using Rotation = cv::Matx33d;
++struct Image {
++    cv::Mat1f gray, logIntensity, smooth, dx, dy;
++};
++struct Observation {
++    int ray;
++    float value;
++    cv::Vec4f jacobian;
++};
++
++std::vector<cv::Vec3f> sphereSamples(int n) {
++    // Fibonacci sampling gives overlaps near the poles the same angular density as the equator.
++    std::vector<cv::Vec3f> rays(n);
++    const double golden = CV_PI * (3.0 - std::sqrt(5.0));
++    for (int i = 0; i < n; ++i) {
++        const double y = (i + .5) * 2.0 / n - 1.0, radius = std::sqrt(1.0 - y * y);
++        rays[i] = cv::Vec3f(std::sin(golden * i) * radius, y, std::cos(golden * i) * radius);
++    }
++    return rays;
++}
++
++float interpolate(const cv::Mat1f &im, int x, int y, float fx, float fy) {
++    const float *a = im.ptr<float>(y) + x, *b = im.ptr<float>(y + 1) + x;
++    return (1 - fy) * (a[0] + fx * (a[1] - a[0])) + fy * (b[0] + fx * (b[1] - b[0]));
++}
++
++std::vector<Observation> observe(const Image &im, const Rotation &rotation,
++                                 const std::vector<cv::Vec3f> &rays, float f, float gain) {
++    const cv::Matx33f inverse = rotation.t();
++    const float cx = (im.gray.cols - 1) * .5f, cy = (im.gray.rows - 1) * .5f;
++    std::vector<Observation> seen;
++    seen.reserve(rays.size() / 6);
++    for (int id = 0; id < int(rays.size()); ++id) {
++        const auto p = inverse * rays[id];
++        if (p[2] < .4f || std::abs(p[0]) * f >= (cx - 6) * p[2] || std::abs(p[1]) * f >= (cy - 6) * p[2])
++            continue;
++        float u = p[0] / p[2], v = p[1] / p[2], x = f * u + cx, y = cy - f * v;
++        int ix = int(x), iy = int(y);
++        x -= ix;
++        y -= iy;
++        const float raw = interpolate(im.gray, ix, iy, x, y);
++        if (raw <= 12 || raw >= 245)
++            continue;
++        const float dx = f * interpolate(im.dx, ix, iy, x, y), dy = -f * interpolate(im.dy, ix, iy, x, y);
++        seen.push_back(
++            {id,
++             interpolate(im.smooth, ix, iy, x, y) - gain,
++             {dx * u * v + dy * (1 + v * v), -dx * (1 + u * u) - dy * u * v, dx * v - dy * u, -1}});
++    }
++    return seen;
++}
++
++// One relative photometric measurement constrains three camera angles and one log exposure per view.
++void addPair(const std::vector<Observation> &a, const std::vector<Observation> &b, int i, int j,
++             double robust, cv::Mat1d &H, cv::Mat1d &rhs) {
++    size_t l = 0, r = 0;
++    while (l < a.size() && r < b.size()) {
++        if (a[l].ray < b[r].ray) {
++            ++l;
++            continue;
++        }
++        if (b[r].ray < a[l].ray) {
++            ++r;
++            continue;
++        }
++        const auto &p = a[l++], &q = b[r++];
++        const double error = p.value - q.value,
++                     weight = std::min(1., robust / std::max(1.e-8, std::abs(error)));
++        for (int k = 0; k < 4; ++k) {
++            const double left = weight * p.jacobian[k], right = -weight * q.jacobian[k];
++            rhs(4 * i + k) -= left * error;
++            rhs(4 * j + k) -= right * error;
++            for (int v = 0; v < 4; ++v) {
++                H(4 * i + k, 4 * i + v) += left * p.jacobian[v];
++                H(4 * j + k, 4 * j + v) -= right * q.jacobian[v];
++                H(4 * i + k, 4 * j + v) -= left * q.jacobian[v];
++                H(4 * j + v, 4 * i + k) -= left * q.jacobian[v];
++            }
++        }
++    }
++}
++} // namespace
++
++void refinePhotometric(const std::vector<cv::Mat> &images, const Solution &registered,
++                       std::map<int, cv::Matx33d> &poses) {
++    const int n = poses.size();
++    if (n < 2 || registered.poses.empty())
++        return;
++    std::vector<int> ids;
++    std::vector<Rotation> rot;
++    for (const auto &[i, r] : poses) {
++        ids.push_back(i);
++        rot.push_back(r);
++    }
++    const auto original = rot;
++    const auto rays = sphereSamples(80000);
++    const auto size = images.at(ids.front()).size();
++    const double cx = (size.width - 1) * .5, cy = (size.height - 1) * .5;
++    const double f = size.width / (2 * std::tan(registered.hfov * CV_PI / 360));
++    cv::Mat1f shading(size);
++    for (int y = 0; y < size.height; ++y)
++        for (int x = 0; x < size.width; ++x) {
++            const double u = x / cx - 1, v = (y / cy - 1) * size.height / size.width;
++            shading(y, x) = 1 - .18 * (u * u + v * v);
++        }
++    std::vector<Image> data(n);
++    std::vector<double> gain(n, 0.);
++    cv::parallel_for_(cv::Range(0, n), [&](const cv::Range &range) {
++        for (int i = range.start; i < range.end; ++i) {
++            cv::Mat gray;
++            cv::cvtColor(images.at(ids[i]), gray, cv::COLOR_BGR2GRAY);
++            gray.convertTo(data[i].gray, CV_32F);
++            cv::log(cv::max(data[i].gray / shading, 3.), data[i].logIntensity);
++        }
++    });
++    // Texture-poor views placed from the capture plan can start several degrees away.
++    const bool hasUnregistered = poses.size() != registered.poses.size();
++    const std::vector<std::pair<double, int>> scales =
++        hasUnregistered ? std::vector<std::pair<double, int>>{{12., 8}, {5., 6}, {2., 4}, {.9, 4}}
++                        : std::vector<std::pair<double, int>>{{3., 3}, {1.3, 3}, {.75, 2}};
++    for (const auto &[sigma, iterations] : scales) {
++        cv::parallel_for_(cv::Range(0, n), [&](const cv::Range &range) {
++            for (int i = range.start; i < range.end; ++i) {
++                auto &d = data[i];
++                cv::GaussianBlur(d.logIntensity, d.smooth, {}, sigma);
++                cv::Sobel(d.smooth, d.dx, CV_32F, 1, 0, 3, .125);
++                cv::Sobel(d.smooth, d.dy, CV_32F, 0, 1, 3, .125);
++            }
++        });
++        for (int iter = 0; iter < iterations; ++iter) {
++            std::vector<std::vector<Observation>> obs(n);
++            cv::parallel_for_(cv::Range(0, n), [&](const cv::Range &range) {
++                for (int i = range.start; i < range.end; ++i)
++                    obs[i] = observe(data[i], rot[i], rays, f, gain[i]);
++            });
++            cv::Mat1d H = cv::Mat1d::eye(n * 4, n * 4) * 1.e-5, rhs(n * 4, 1, 0.), gauge(4, 4 * n, 0.);
++            for (int i = 0; i < n; ++i) {
++                // Anchor the global orientation to cameras with feature-based registration.
++                if (registered.poses.count(ids[i]))
++                    for (int k = 0; k < 3; ++k)
++                        for (int v = 0; v < 3; ++v)
++                            gauge(k, 4 * i + v) = 1000 * rot[i](k, v);
++                gauge(3, 4 * i + 3) = 300;
++                for (int j = 0; j < i; ++j)
++                    if (rot[i].col(2).dot(rot[j].col(2)) > .1)
++                        addPair(obs[i], obs[j], i, j, sigma > 1 ? .025 : .017, H, rhs);
++            }
++            H += gauge.t() * gauge;
++            cv::Mat1d step;
++            if (!cv::solve(H, rhs, step, cv::DECOMP_CHOLESKY) || !cv::checkRange(step))
++                return;
++            for (int i = 0; i < n; ++i) {
++                cv::Vec3d omega(step(4 * i), step(4 * i + 1), step(4 * i + 2));
++                Rotation update;
++                cv::Rodrigues(omega * std::min(1., .04 / std::max(1.e-10, cv::norm(omega))), update);
++                rot[i] = rot[i] * update;
++                gain[i] += std::clamp(step(4 * i + 3), -.12, .12);
++            }
++        }
++    }
++    for (int i = 0; i < n; ++i) {
++        cv::Vec3d change;
++        cv::Rodrigues(original[i].t() * rot[i], change);
++        const double limit = registered.poses.count(ids[i]) ? .35 : 14.;
++        if (cv::norm(change) < limit * CV_PI / 180)
++            poses[ids[i]] = rot[i];
++    }
++}
++} // namespace erp
+diff --git a/src/render/radiometry.cpp b/src/render/radiometry.cpp
+new file mode 100644
+index 0000000..3379d4b
+--- /dev/null
++++ b/src/render/radiometry.cpp
+@@ -0,0 +1,164 @@
++#include "render_internal.hpp"
++#include <opencv2/imgproc.hpp>
++#include <algorithm>
++#include <array>
++
++namespace erp::detail {
++void calibrateWhite(const std::vector<cv::Mat> &images, const std::vector<float> &vig,
++                    std::vector<Color> &gains) {
++    std::array<std::vector<float>, 3> levels;
++    for (size_t i = 0; i < images.size(); ++i) {
++        const auto &im = images[i];
++        cv::Mat blurred;
++        cv::GaussianBlur(im, blurred, {5, 5}, 1.1);
++        const float g[] = {gains[i].b, gains[i].g, gains[i].r};
++        for (int y = 3; y < im.rows - 3; y += 6) {
++            const auto *row = blurred.ptr<cv::Vec3b>(y);
++            for (int x = 3; x < im.cols - 3; x += 6)
++                for (int c = 0; c < 3; ++c)
++                    if (row[x][c] < 246)
++                        levels[c].push_back(row[x][c] * vig[y * im.cols + x] / g[c]);
++        }
++    }
++    std::array<float, 3> white{};
++    for (int c = 0; c < 3; ++c) {
++        auto &v = levels[c];
++        if (v.size() < 1000)
++            return;
++        auto it = v.begin() + size_t(.9995 * (v.size() - 1));
++        std::nth_element(v.begin(), it, v.end());
++        white[c] = *it;
++    }
++    // A scene with no bright neutral surface provides no absolute exposure cue.
++    const float peak = *std::max_element(white.begin(), white.end());
++    if (peak < .94f || peak > 1.12f)
++        return;
++    for (auto &g : gains) {
++        g.b *= std::max(white[0], peak - .012f);
++        g.g *= std::max(white[1], peak - .012f);
++        g.r *= std::max(white[2], peak - .012f);
++    }
++}
++
++namespace {
++// Continue longitude periodically at every level of the confidence pyramid.
++cv::Mat down(const cv::Mat &in) {
++    cv::Mat padded, out;
++    cv::copyMakeBorder(in, padded, 0, 0, 2, 2, cv::BORDER_WRAP | cv::BORDER_ISOLATED);
++    cv::pyrDown(padded, out);
++    return out.colRange(1, 1 + (in.cols + 1) / 2).clone();
++}
++cv::Mat up(const cv::Mat &in, cv::Size size) {
++    cv::Mat padded, out;
++    cv::copyMakeBorder(in, padded, 0, 0, 1, 1, cv::BORDER_WRAP | cv::BORDER_ISOLATED);
++    cv::pyrUp(padded, out);
++    return out(cv::Rect(2, 0, size.width, size.height));
++}
++cv::Mat propagate(const cv::Mat &x, const cv::Mat &confidence) {
++    // Normalize by the confidence sum at each scale before interpolating radiance.
++    std::vector<cv::Mat> values{x}, weights{confidence};
++    while (std::min(values.back().cols, values.back().rows) > 2) {
++        const auto weight = down(weights.back());
++        cv::Mat numerator = down(values.back().mul(weights.back())), mean;
++        cv::divide(numerator, cv::max(weight, 1.e-6), mean);
++        weights.push_back(weight);
++        values.push_back(mean);
++    }
++    cv::Mat filled = values.back();
++    for (int i = int(values.size()) - 2; i >= 0; --i) {
++        cv::Mat parent = up(filled, values[i].size());
++        filled = parent + (values[i] - parent).mul(weights[i]);
++    }
++    return filled;
++}
++
++// Use only neighbors bright enough to agree with a saturated observation.
++// Keep the intensity constraint per output pixel so boundaries do not borrow a brighter correction.
++void correctCensoredColor(cv::Mat &filled, const cv::Mat &confidence) {
++    cv::Mat guide;
++    cv::min(filled, 255., guide);
++    cv::max(guide, 0., guide);
++    const cv::Mat &observed = confidence;
++    cv::Mat missing = cv::Scalar::all(1) - observed;
++    cv::Mat adjustment = cv::Mat::zeros(guide.size(), guide.type());
++    const int step = 8;
++    for (int low = 178; low <= 250; low += step) {
++        cv::Mat proximity = cv::Scalar::all(1) - cv::abs(guide - cv::Scalar::all(low)) / step;
++        cv::max(proximity, 0., proximity);
++        const auto mass = cv::sum(proximity.mul(missing));
++        const double count = mass[0] + mass[1] + mass[2];
++        if (count < 1.)
++            continue;
++        cv::Mat select = (guide - cv::Scalar::all(low - 7.f)) / 8.f;
++        cv::min(select, 1., select);
++        cv::max(select, 0., select);
++        const cv::Mat candidate = propagate(guide, select.mul(observed));
++        cv::Mat correction;
++        cv::max(candidate - guide, -1., correction);
++        adjustment += correction.mul(proximity);
++    }
++    filled = guide + adjustment.mul(missing);
++}
++} // namespace
++
++void restoreHighlights(cv::Mat &pano, const std::vector<cv::Mat> &images,
++                       const std::vector<cv::Matx33d> &poses, double hfov,
++                       const std::vector<Color> &gains) {
++    const auto k = intrinsics(images.front().size(), hfov);
++    const auto vig = vignetteScale(k);
++    const auto dirs = directions(pano.cols);
++    std::vector<cv::Mat> packed;
++    for (const auto &im : images)
++        packed.push_back(im.isContinuous() ? im : im.clone());
++    std::vector<Camera> cams;
++    float highGain = 1.f;
++    for (size_t i = 0; i < poses.size(); ++i) {
++        cams.push_back(camera(poses[i]));
++        highGain = std::max({highGain, gains[i].b, gains[i].g, gains[i].r});
++    }
++    const float minLevel = 240.f / highGain - 2.f;
++    cv::Mat confidence(pano.size(), CV_32FC3, cv::Scalar::all(1));
++    cv::Mat floor(pano.size(), CV_32FC3, cv::Scalar::all(0));
++    cv::parallel_for_(cv::Range(0, pano.rows), [&](const cv::Range &rows) {
++        for (int y = rows.start; y < rows.end; ++y) {
++            const auto *pixels = pano.ptr<cv::Vec3f>(y);
++            auto *strength = confidence.ptr<cv::Vec3f>(y), *bound = floor.ptr<cv::Vec3f>(y);
++            for (int x = 0; x < pano.cols; ++x) {
++                const auto p = pixels[x];
++                if (std::max({p[0], p[1], p[2]}) < minLevel)
++                    continue;
++                cv::Vec3f best(0, 0, 0), lower(0, 0, 0);
++                bool covered = false;
++                for (size_t i = 0; i < cams.size(); ++i) {
++                    float u, v;
++                    if (!project(dirs[y * pano.cols + x], cams[i], k, u, v))
++                        continue;
++                    covered = true;
++                    const float edge = std::min(1.f, edgeWeight(u, v, k) / .02f);
++                    const auto pixel = sample(packed[i].ptr(), vig.data(), k, u, v);
++                    const float inv = vignetteAt(vig.data(), k, u, v);
++                    const float raw[] = {pixel.b / inv, pixel.g / inv, pixel.r / inv};
++                    const float g[] = {gains[i].b, gains[i].g, gains[i].r};
++                    for (int c = 0; c < 3; ++c) {
++                        best[c] = std::max(best[c], edge * std::clamp((251.f - raw[c]) / 8.f, 0.f, 1.f));
++                        if (raw[c] >= 248.f)
++                            lower[c] = std::max(lower[c], (raw[c] - 3.f) * inv * 255.f / g[c]);
++                    }
++                }
++                if (covered) {
++                    strength[x] = best;
++                    bound[x] = lower;
++                }
++            }
++        }
++    });
++    const cv::Mat &x = pano;
++    cv::Mat filled = propagate(x, confidence);
++    // Saturated sensor values are lower bounds only in the unreliable channels.
++    cv::Mat raised;
++    cv::max(filled, floor, raised);
++    filled += (raised - filled).mul(cv::Scalar::all(1) - confidence);
++    correctCensoredColor(filled, confidence);
++    filled.convertTo(pano, CV_8UC3);
++}
++} // namespace erp::detail
+diff --git a/src/render/render.cpp b/src/render/render.cpp
+index 514b6b7..201f078 100644
+--- a/src/render/render.cpp
++++ b/src/render/render.cpp
+@@ -49,8 +49,9 @@ std::vector<float> vignetteScale(const Intrinsics &k) {
+ 
+ std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n) {
+     std::vector<Color> gains(n, {1, 1, 1});
++    constexpr int minSamples = 32;
+     const int edges =
+-        std::count_if(stats.begin(), stats.end(), [](const auto &s) { return s.count >= 500; });
++        std::count_if(stats.begin(), stats.end(), [](const auto &s) { return s.count >= minSamples; });
+     if (!edges)
+         return gains;
+     cv::Mat1d design(edges + 1, n, 0.0), rhs(edges + 1, 3, 0.0);
+@@ -58,13 +59,15 @@ std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n) {
+     for (int i = 0; i < n; ++i)
+         for (int j = i + 1; j < n; ++j, ++p) {
+             const auto &s = stats[p];
+-            if (s.count < 500)
++            if (s.count < minSamples)
+                 continue;
+-            design(row, i) = 1;
+-            design(row, j) = -1;
+-            rhs(row, 0) = std::log(s.b1 / s.b2);
+-            rhs(row, 1) = std::log(s.g1 / s.g2);
+-            rhs(row, 2) = std::log(s.r1 / s.r2);
++            // Narrow overlaps still constrain exposure; cap the leverage of large pairs.
++            const double weight = std::sqrt(std::min(s.count, 1500.f) / 100.f);
++            design(row, i) = weight;
++            design(row, j) = -weight;
++            rhs(row, 0) = weight * std::log(s.b1 / s.b2);
++            rhs(row, 1) = weight * std::log(s.g1 / s.g2);
++            rhs(row, 2) = weight * std::log(s.r1 / s.r2);
+             ++row;
+         }
+     design.row(row).setTo(10);
+@@ -85,9 +88,9 @@ static std::vector<Color> cpuGains(const std::vector<cv::Mat> &images, const std
+         for (int i = range.start; i < range.end; ++i)
+             for (int p = 0; p < pixels; ++p) {
+                 float x, y;
+-                if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.15f) {
++                if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.03f) {
+                     Color v = sample(images[i].data, vig.data(), k, x, y);
+-                    if (inExposureRange(v))
++                    if (inExposureRange(v, vignetteAt(vig.data(), k, x, y)))
+                         vals[i][p] = v;
+                 }
+             }
+@@ -115,7 +118,7 @@ static std::vector<Color> cpuGains(const std::vector<cv::Mat> &images, const std
+ }
+ 
+ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d> &poses, double hfov,
+-               int width, float power, bool gpu, bool correctGains, cv::Mat *weights) {
++               int width, float power, bool gpu, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
+     if (input.empty() || input.size() != poses.size())
+         throw std::invalid_argument("render requires one pose per image");
+     Intrinsics k = intrinsics(input.front().size(), hfov);
+@@ -128,19 +131,20 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
+         cams.push_back(camera(poses[i]));
+     }
+     if (gpu)
+-        return renderCuda(images, cams, k, width, power, correctGains, weights);
++        return renderCuda(images, cams, k, width, power, correctGains, weights, finalGains);
+     auto dirs = directions(width);
+     auto vig = vignetteScale(k);
+     auto gains =
+         correctGains ? cpuGains(images, cams, k, vig) : std::vector<Color>(images.size(), {1, 1, 1});
+-    cv::Mat out(width / 2, width, CV_8UC3);
++    if (finalGains) { calibrateWhite(images, vig, gains); *finalGains = gains; }
++    cv::Mat out(width / 2, width, finalGains ? CV_32FC3 : CV_8UC3);
+     if (weights)
+         weights->create(out.size(), CV_32F);
+     cv::parallel_for_(cv::Range(0, out.rows), [&](const auto &range) {
+         for (int y = range.start; y < range.end; ++y)
+             for (int x = 0; x < width; ++x) {
+                 int p = y * width + x;
+-                Color acc{};
++                BlendSum acc;
+                 float sum = 0;
+                 for (size_t i = 0; i < cams.size(); ++i) {
+                     float u, v;
+@@ -148,13 +152,15 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
+                         continue;
+                     float w = std::pow(edgeWeight(u, v, k), power) + 1.e-4f;
+                     Color c = sample(images[i].data, vig.data(), k, u, v);
+-                    acc.b += w * c.b / gains[i].b;
+-                    acc.g += w * c.g / gains[i].g;
+-                    acc.r += w * c.r / gains[i].r;
++                    acc.add(c, gains[i], w, vignetteAt(vig.data(), k, u, v), correctGains);
+                     sum += w;
+                 }
+-                out.ptr<cv::Vec3b>(y)[x] = {encodeByte(acc.b, sum), encodeByte(acc.g, sum),
+-                                            encodeByte(acc.r, sum)};
++                if (finalGains) {
++                    auto channel=[](float value,float w){ return w > 1.e-8f ? 255.f*value/w : 0.f; };
++                    out.ptr<cv::Vec3f>(y)[x] = {channel(acc.value.b,acc.weight.b),channel(acc.value.g,acc.weight.g),
++                                                channel(acc.value.r,acc.weight.r)};
++                } else out.ptr<cv::Vec3b>(y)[x] = {encodeByte(acc.value.b, acc.weight.b), encodeByte(acc.value.g, acc.weight.g),
++                                            encodeByte(acc.value.r, acc.weight.r)};
+                 if (weights)
+                     weights->ptr<float>(y)[x] = sum;
+             }
+@@ -164,13 +170,49 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
+ } // namespace erp::detail
+ 
+ namespace erp {
++namespace {
++// Suppress sub-grey-level noise in flat regions without smoothing local texture.
++// Longitude wraps, so both filtering stages see the opposite edge of the panorama.
++void denoiseFlatRegions(cv::Mat &pano) {
++    constexpr int pad = 7;  // Gaussian radius 3 followed by a radius-4 local mean
++    cv::Mat padded, image, luminance, blurred, energy, filtered;
++    cv::copyMakeBorder(pano, padded, 0, 0, pad, pad, cv::BORDER_WRAP);
++    padded.convertTo(image, CV_32FC3);
++    cv::cvtColor(image, luminance, cv::COLOR_BGR2GRAY);
++    cv::GaussianBlur(luminance, blurred, {7, 7}, 1.1);
++    cv::subtract(luminance, blurred, energy);
++    cv::multiply(energy, energy, energy);
++    cv::blur(energy, energy, {9, 9});
++    cv::bilateralFilter(image, filtered, 5, 5.5, 1.1);
++
++    constexpr float noiseVariance = 1.2f * 1.2f;
++    cv::parallel_for_(cv::Range(0, pano.rows), [&](const cv::Range &rows) {
++        for (int y = rows.start; y < rows.end; ++y) {
++            const auto *src = image.ptr<cv::Vec3f>(y) + pad;
++            const auto *smooth = filtered.ptr<cv::Vec3f>(y) + pad;
++            const float *localVariance = energy.ptr<float>(y) + pad;
++            auto *out = pano.ptr<cv::Vec3f>(y);
++            for (int x = 0; x < pano.cols; ++x) {
++                const float fraction = std::clamp((noiseVariance - localVariance[x]) /
++                                                  (0.75f * noiseVariance), 0.f, 1.f);
++                out[x] = src[x] + (smooth[x] - src[x]) * fraction;
++            }
++        }
++    });
++}
++} // namespace
++
+ cv::Mat renderPanorama(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,
+                        double hfov, bool useGpu, bool correctGains) {
+-    // Keep the CPU fallback unchanged; the supersampled CUDA path is validated on Jetson.
+-    if (!useGpu)
+-        return detail::render(images, poses, hfov, 2048, 0.7f, false, correctGains, nullptr);
+-    cv::Mat out = detail::render(images, poses, hfov, 4096, 0.7f, true, correctGains, nullptr);
+-    cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
++    const int width = useGpu ? 4096 : 2048;
++    std::vector<detail::Color> gains;
++    cv::Mat out = detail::render(images, poses, hfov, width, 0.7f, useGpu, correctGains, nullptr, correctGains ? &gains : nullptr);
++    if (useGpu)
++        cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
++    if (correctGains) {
++        denoiseFlatRegions(out);
++        detail::restoreHighlights(out, images, poses, hfov, gains);
++    }
+     return out;
+ }
+ } // namespace erp
+diff --git a/src/render/render_cuda.cu b/src/render/render_cuda.cu
+index ad68caa..490f49f 100644
+--- a/src/render/render_cuda.cu
++++ b/src/render/render_cuda.cu
+@@ -77,9 +77,9 @@ __global__ void warpSamples(const unsigned char *images, const float *vig, const
+     int i = blockIdx.y;
+     float x, y;
+     Color c = {-1, -1, -1};
+-    if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.15f) {
++    if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.03f) {
+         c = sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y);
+-        if (!inExposureRange(c))
++        if (!inExposureRange(c, vignetteAt(vig, k, x, y)))
+             c.b = -1;
+     }
+     samples[i * pixels + p] = c;
+@@ -107,12 +107,12 @@ __global__ void measureOverlaps(const Color *samples, const int2 *pairs, int pix
+ 
+ __global__ void blend(const unsigned char *images, const float *vig, const Camera *cams,
+                       const Color *gains, const Direction *dirs, Intrinsics k, int pixels, int n,
+-                      float power, bool cubic, unsigned char *out, float *weights) {
++                      float power, bool cubic, bool exposureBlend, unsigned char *out, float *linear, float *weights) {
+     int p = blockIdx.x * blockDim.x + threadIdx.x;
+     if (p >= pixels)
+         return;
+     Direction d = dirs[p];
+-    Color acc{};
++    BlendSum acc;
+     float sum = 0;
+     for (int i = 0; i < n; ++i) {
+         float x, y;
+@@ -121,15 +121,18 @@ __global__ void blend(const unsigned char *images, const float *vig, const Camer
+         float w = powf(edgeWeight(x, y, k), power) + 1.e-4f;
+         Color c = cubic ? sampleCubic(images + size_t(i) * k.w * k.h * 3, vig, k, x, y)
+                         : sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y);
+-        Color g = gains[i];
+-        acc.b += w * c.b / g.b;
+-        acc.g += w * c.g / g.g;
+-        acc.r += w * c.r / g.r;
++        acc.add(c, gains[i], w, vignetteAt(vig, k, x, y), exposureBlend);
+         sum += w;
+     }
+-    out[3 * p] = encodeByte(acc.b, sum);
+-    out[3 * p + 1] = encodeByte(acc.g, sum);
+-    out[3 * p + 2] = encodeByte(acc.r, sum);
++    if (linear) {
++        linear[3*p] = acc.weight.b > 1.e-8f ? 255.f * acc.value.b / acc.weight.b : 0.f;
++        linear[3*p+1] = acc.weight.g > 1.e-8f ? 255.f * acc.value.g / acc.weight.g : 0.f;
++        linear[3*p+2] = acc.weight.r > 1.e-8f ? 255.f * acc.value.r / acc.weight.r : 0.f;
++    } else {
++        out[3 * p] = encodeByte(acc.value.b, acc.weight.b);
++        out[3 * p + 1] = encodeByte(acc.value.g, acc.weight.g);
++        out[3 * p + 2] = encodeByte(acc.value.r, acc.weight.r);
++    }
+     if (weights)
+         weights[p] = sum;
+ }
+@@ -233,7 +236,7 @@ std::unique_ptr<Similarity> gpuSimilarity(const cv::Mat &gray, Intrinsics k) {
+ }
+ 
+ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
+-                   int width, float power, bool correctGains, cv::Mat *weights) {
++                   int width, float power, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
+     int n = images.size(), pixels = width * (width / 2);
+     size_t imageBytes = size_t(k.w) * k.h * 3;
+     DeviceBuffer<unsigned char> packed(imageBytes * n);
+@@ -246,20 +249,23 @@ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera>
+     inverseVig.upload(vig.data(), vig.size());
+     auto hostGains =
+         correctGains ? estimateCuda(packed, inverseVig, cams, k, n) : std::vector<Color>(n, {1, 1, 1});
++    if (finalGains) { calibrateWhite(images, vig, hostGains); *finalGains = hostGains; }
+     DeviceBuffer<Color> gains(n);
+     gains.upload(hostGains.data(), n);
+     auto dirs = directions(width);
+     DeviceBuffer<Direction> gpuDirs(pixels);
+     gpuDirs.upload(dirs.data(), pixels);
+-    DeviceBuffer<unsigned char> output(3 * pixels);
++    DeviceBuffer<unsigned char> output(finalGains ? 0 : 3 * pixels);
++    DeviceBuffer<float> linear(finalGains ? 3 * pixels : 0);
+     DeviceBuffer<float> wsum(weights ? pixels : 0);
+     blend<<<(pixels + threads - 1) / threads, threads>>>(packed.ptr, inverseVig.ptr, cams.ptr, gains.ptr,
+                                                          gpuDirs.ptr, k, pixels, n, power,
+-                                                         (width == 4096), output.ptr,
+-                                                         wsum.ptr);
++                                                         (width == 4096), correctGains, output.ptr,
++                                                         linear.ptr, wsum.ptr);
+     check(cudaGetLastError(), "ERP blend");
+-    cv::Mat out(width / 2, width, CV_8UC3);
+-    output.download(out.data, 3 * pixels);
++    cv::Mat out(width / 2, width, finalGains ? CV_32FC3 : CV_8UC3);
++    if (finalGains) linear.download(out.ptr<float>(), 3 * pixels);
++    else output.download(out.data, 3 * pixels);
+     if (weights) {
+         weights->create(out.size(), CV_32F);
+         wsum.download(weights->ptr<float>(), pixels);
+diff --git a/src/render/render_internal.hpp b/src/render/render_internal.hpp
+index e94ee11..b0f02a4 100644
+--- a/src/render/render_internal.hpp
++++ b/src/render/render_internal.hpp
+@@ -10,9 +10,13 @@ Intrinsics intrinsics(cv::Size size, double hfov);
+ std::vector<float> vignetteScale(const Intrinsics &k);
+ std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n);
+ cv::Mat render(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses, double hfov,
+-               int width, float power, bool gpu, bool gains, cv::Mat *maskWeights);
++               int width, float power, bool gpu, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
+ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
+-                   int width, float power, bool gains, cv::Mat *maskWeights);
++                   int width, float power, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
++
++void calibrateWhite(const std::vector<cv::Mat> &images, const std::vector<float> &vig, std::vector<Color> &gains);
++void restoreHighlights(cv::Mat &pano, const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,
++                       double hfov, const std::vector<Color> &gains);
+ 
+ struct ReferencePixel {
+     Direction dir;
+diff --git a/src/render/render_math.hpp b/src/render/render_math.hpp
+index 4a7b578..51177ec 100644
+--- a/src/render/render_math.hpp
++++ b/src/render/render_math.hpp
+@@ -93,10 +93,41 @@ ERP_HD inline float sampleGray(const float *src, const Intrinsics &k, float x, f
+            dy * ((1 - dx) * src[y1 * k.w + x0] + dx * src[y1 * k.w + x1]);
+ }
+ 
+-ERP_HD inline bool inExposureRange(Color p) {
+-    return p.b > 0.04f && p.b < 0.97f && p.g > 0.04f && p.g < 0.97f && p.r > 0.04f && p.r < 0.97f;
++ERP_HD inline float vignetteAt(const float *scale, const Intrinsics &k, float x, float y) {
++    return scale[int(y + 0.5f) * k.w + int(x + 0.5f)];
+ }
+ 
++// Saturation happens before lens shading is removed.
++ERP_HD inline bool inExposureRange(Color p, float inverseVignette) {
++    const float low = 8.f * inverseVignette, high = 247.f * inverseVignette;
++    return p.b > low && p.b < high && p.g > low && p.g < high && p.r > low && p.r < high;
++}
++
++// A channel near sensor saturation supplies less reliable radiance in an overlap.
++ERP_HD inline float exposureWeight(float corrected, float inverseVignette) {
++    const float sensor = corrected / inverseVignette;
++    return fminf(1.f, fmaxf(0.015f, (253.f - sensor) / 12.f));
++}
++
++struct BlendSum {
++    Color value{}, weight{};
++
++    ERP_HD void add(Color c, Color gain, float feather, float inverseVignette, bool correctExposure) {
++        Color w{feather, feather, feather};
++        if (correctExposure) {
++            w.b *= exposureWeight(c.b, inverseVignette);
++            w.g *= exposureWeight(c.g, inverseVignette);
++            w.r *= exposureWeight(c.r, inverseVignette);
++        }
++        value.b += w.b * c.b / gain.b;
++        value.g += w.g * c.g / gain.g;
++        value.r += w.r * c.r / gain.r;
++        weight.b += w.b;
++        weight.g += w.g;
++        weight.r += w.r;
++    }
++};
++
+ ERP_HD inline unsigned char encodeByte(float accum, float weight) {
+     return weight > 1.e-8f
+                ? static_cast<unsigned char>(fminf(fmaxf(accum / weight, 0.f), 1.f) * 255.f + 0.5f)

@@ -1,0 +1,98 @@
+{
+  "cmd": "ERP_MODEL_DIR=/home/robit-on/On-Device_Assignment/On-Device_Assignment/models /home/robit-on/On-Device_Assignment/On-Device_Assignment/build/run_s2 --images {images} --out {out}",
+  "limit_s": 300.0,
+  "mean_seconds": 11.29,
+  "sets": [
+    {
+      "set": "t01",
+      "seconds": 11.26,
+      "status": "ok",
+      "psnr": 36.598,
+      "lpips": 0.0294,
+      "tilt_deg": 0.215,
+      "score": 97.06
+    },
+    {
+      "set": "t02",
+      "seconds": 10.6,
+      "status": "ok",
+      "psnr": 40.427,
+      "lpips": 0.0136,
+      "tilt_deg": 0.857,
+      "score": 98.64
+    },
+    {
+      "set": "t03",
+      "seconds": 11.17,
+      "status": "ok",
+      "psnr": 41.472,
+      "lpips": 0.011,
+      "tilt_deg": 0.579,
+      "score": 98.9
+    },
+    {
+      "set": "t04",
+      "seconds": 10.76,
+      "status": "ok",
+      "psnr": 41.068,
+      "lpips": 0.0113,
+      "tilt_deg": 0.539,
+      "score": 98.87
+    },
+    {
+      "set": "t05",
+      "seconds": 10.91,
+      "status": "ok",
+      "psnr": 42.533,
+      "lpips": 0.0078,
+      "tilt_deg": 0.699,
+      "score": 99.22
+    },
+    {
+      "set": "t06",
+      "seconds": 11.36,
+      "status": "ok",
+      "psnr": 37.795,
+      "lpips": 0.0166,
+      "tilt_deg": 0.34,
+      "score": 98.34
+    },
+    {
+      "set": "t07",
+      "seconds": 12.37,
+      "status": "ok",
+      "psnr": 34.837,
+      "lpips": 0.0116,
+      "tilt_deg": 0.726,
+      "score": 98.43
+    },
+    {
+      "set": "t08",
+      "seconds": 11.32,
+      "status": "ok",
+      "psnr": 42.864,
+      "lpips": 0.0095,
+      "tilt_deg": 1.052,
+      "score": 99.05
+    },
+    {
+      "set": "t09",
+      "seconds": 10.87,
+      "status": "ok",
+      "psnr": 44.589,
+      "lpips": 0.01,
+      "tilt_deg": 0.434,
+      "score": 99.0
+    },
+    {
+      "set": "t10",
+      "seconds": 12.23,
+      "status": "ok",
+      "psnr": 40.158,
+      "lpips": 0.011,
+      "tilt_deg": 0.976,
+      "score": 98.9
+    }
+  ],
+  "mean_quality": 98.641
+}

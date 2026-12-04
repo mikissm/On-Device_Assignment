@@ -1,0 +1,99 @@
+{
+  "cmd": "ERP_MODEL_DIR=/home/robit-on/On-Device_Assignment/On-Device_Assignment/models /tmp/erp-opt.TBufQ7T3/v2/build/run_s2 --images {images} --out {out}",
+  "limit_s": 300.0,
+  "mean_seconds": 11.82,
+  "sets": [
+    {
+      "set": "t01",
+      "seconds": 12.17,
+      "status": "ok",
+      "psnr": 38.195,
+      "lpips": 0.0181,
+      "tilt_deg": 0.206,
+      "score": 98.19
+    },
+    {
+      "set": "t02",
+      "seconds": 11.21,
+      "status": "ok",
+      "psnr": 42.018,
+      "lpips": 0.0085,
+      "tilt_deg": 0.859,
+      "score": 99.15
+    },
+    {
+      "set": "t03",
+      "seconds": 11.67,
+      "status": "ok",
+      "psnr": 41.758,
+      "lpips": 0.0102,
+      "tilt_deg": 0.574,
+      "score": 98.98
+    },
+    {
+      "set": "t04",
+      "seconds": 11.25,
+      "status": "ok",
+      "psnr": 44.117,
+      "lpips": 0.0087,
+      "tilt_deg": 0.545,
+      "score": 99.13
+    },
+    {
+      "set": "t05",
+      "seconds": 10.9,
+      "status": "ok",
+      "psnr": 42.57,
+      "lpips": 0.0076,
+      "tilt_deg": 0.694,
+      "score": 99.24
+    },
+    {
+      "set": "t06",
+      "seconds": 11.34,
+      "status": "ok",
+      "psnr": 41.744,
+      "lpips": 0.0141,
+      "tilt_deg": 0.345,
+      "score": 98.59
+    },
+    {
+      "set": "t07",
+      "seconds": 12.99,
+      "status": "ok",
+      "psnr": 35.696,
+      "lpips": 0.0109,
+      "tilt_deg": 0.728,
+      "score": 98.91
+    },
+    {
+      "set": "t08",
+      "seconds": 12.18,
+      "status": "ok",
+      "psnr": 43.183,
+      "lpips": 0.0091,
+      "tilt_deg": 1.049,
+      "score": 99.09
+    },
+    {
+      "set": "t09",
+      "seconds": 11.56,
+      "status": "ok",
+      "psnr": 45.189,
+      "lpips": 0.0096,
+      "tilt_deg": 0.438,
+      "score": 99.04
+    },
+    {
+      "set": "t10",
+      "seconds": 12.88,
+      "status": "ok",
+      "psnr": 41.056,
+      "lpips": 0.0103,
+      "tilt_deg": 0.985,
+      "score": 98.97
+    }
+  ],
+  "mean_quality": 98.929,
+  "scoring": "Jetson inference, macOS scoring with the project score_fast.py wrapper running the original score.py."
+}

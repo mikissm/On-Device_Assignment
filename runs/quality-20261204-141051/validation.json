@@ -1,0 +1,47 @@
+{
+  "dataset": "jet_hold/sets",
+  "inference_host": "robit",
+  "scoring": "Jetson inference; baseline and final output both scored on macOS with the project score_fast.py wrapper running the original score.py.",
+  "set_selection": "First six by SHA-256 of directory name, excluding the six scenes used for development",
+  "baseline": "3261852",
+  "mean_before": 96.982,
+  "mean_after": 97.98,
+  "sets": [
+    {
+      "set": "burnt_warehouse",
+      "before": 97.26,
+      "after": 97.51,
+      "delta": 0.25
+    },
+    {
+      "set": "crossfit_gym",
+      "before": 98.65,
+      "after": 98.8,
+      "delta": 0.15
+    },
+    {
+      "set": "georgentor",
+      "before": 97.37,
+      "after": 97.49,
+      "delta": 0.12
+    },
+    {
+      "set": "hikers_cave",
+      "before": 91.97,
+      "after": 97.01,
+      "delta": 5.04
+    },
+    {
+      "set": "large_corridor",
+      "before": 98.23,
+      "after": 98.59,
+      "delta": 0.36
+    },
+    {
+      "set": "pine_attic",
+      "before": 98.41,
+      "after": 98.48,
+      "delta": 0.07
+    }
+  ]
+}

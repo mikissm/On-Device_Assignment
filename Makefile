@@ -23,9 +23,9 @@ CUDA_LIBS := -L$(CUDA_HOME)/lib64 -Wl,-rpath,$(CUDA_HOME)/lib64 -lcudart
 RUNNER_OBJECT := $(BUILD)/app/run_s2.o
 WORKER_OBJECTS := $(addprefix $(BUILD)/, \
 	app/worker.o \
-	geometry/geometry.o geometry/geometry_cuda.o \
+	geometry/geometry.o geometry/photometric.o geometry/geometry_cuda.o \
 	matching/matching.o matching/trt_runtime.o matching/sift_cuda.o matching/superpoint.o matching/lightglue.o \
-	render/render.o render/render_cuda.o render/place.o)
+	render/render.o render/radiometry.o render/render_cuda.o render/place.o)
 
 .DEFAULT_GOAL := build
 .PHONY: all build run score eval eval-one summary help models trt-models

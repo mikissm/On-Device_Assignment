@@ -123,6 +123,8 @@ int main(int argc, char** argv) {
                 allPoses.insert(added.begin(), added.end());
             }
             tick("place");
+            refinePhotometric(images, solution, allPoses);
+            tick("photometric");
         }
         std::vector<cv::Mat> views;
         std::vector<cv::Matx33d> rotations;

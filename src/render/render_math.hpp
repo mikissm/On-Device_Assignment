@@ -93,9 +93,40 @@ ERP_HD inline float sampleGray(const float *src, const Intrinsics &k, float x, f
            dy * ((1 - dx) * src[y1 * k.w + x0] + dx * src[y1 * k.w + x1]);
 }
 
-ERP_HD inline bool inExposureRange(Color p) {
-    return p.b > 0.04f && p.b < 0.97f && p.g > 0.04f && p.g < 0.97f && p.r > 0.04f && p.r < 0.97f;
+ERP_HD inline float vignetteAt(const float *scale, const Intrinsics &k, float x, float y) {
+    return scale[int(y + 0.5f) * k.w + int(x + 0.5f)];
 }
+
+// Saturation happens before lens shading is removed.
+ERP_HD inline bool inExposureRange(Color p, float inverseVignette) {
+    const float low = 8.f * inverseVignette, high = 247.f * inverseVignette;
+    return p.b > low && p.b < high && p.g > low && p.g < high && p.r > low && p.r < high;
+}
+
+// A channel near sensor saturation supplies less reliable radiance in an overlap.
+ERP_HD inline float exposureWeight(float corrected, float inverseVignette) {
+    const float sensor = corrected / inverseVignette;
+    return fminf(1.f, fmaxf(0.015f, (253.f - sensor) / 12.f));
+}
+
+struct BlendSum {
+    Color value{}, weight{};
+
+    ERP_HD void add(Color c, Color gain, float feather, float inverseVignette, bool correctExposure) {
+        Color w{feather, feather, feather};
+        if (correctExposure) {
+            w.b *= exposureWeight(c.b, inverseVignette);
+            w.g *= exposureWeight(c.g, inverseVignette);
+            w.r *= exposureWeight(c.r, inverseVignette);
+        }
+        value.b += w.b * c.b / gain.b;
+        value.g += w.g * c.g / gain.g;
+        value.r += w.r * c.r / gain.r;
+        weight.b += w.b;
+        weight.g += w.g;
+        weight.r += w.r;
+    }
+};
 
 ERP_HD inline unsigned char encodeByte(float accum, float weight) {
     return weight > 1.e-8f

@@ -49,8 +49,9 @@ std::vector<float> vignetteScale(const Intrinsics &k) {
 
 std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n) {
     std::vector<Color> gains(n, {1, 1, 1});
+    constexpr int minSamples = 32;
     const int edges =
-        std::count_if(stats.begin(), stats.end(), [](const auto &s) { return s.count >= 500; });
+        std::count_if(stats.begin(), stats.end(), [](const auto &s) { return s.count >= minSamples; });
     if (!edges)
         return gains;
     cv::Mat1d design(edges + 1, n, 0.0), rhs(edges + 1, 3, 0.0);
@@ -58,13 +59,15 @@ std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n) {
     for (int i = 0; i < n; ++i)
         for (int j = i + 1; j < n; ++j, ++p) {
             const auto &s = stats[p];
-            if (s.count < 500)
+            if (s.count < minSamples)
                 continue;
-            design(row, i) = 1;
-            design(row, j) = -1;
-            rhs(row, 0) = std::log(s.b1 / s.b2);
-            rhs(row, 1) = std::log(s.g1 / s.g2);
-            rhs(row, 2) = std::log(s.r1 / s.r2);
+            // Narrow overlaps still constrain exposure; cap the leverage of large pairs.
+            const double weight = std::sqrt(std::min(s.count, 1500.f) / 100.f);
+            design(row, i) = weight;
+            design(row, j) = -weight;
+            rhs(row, 0) = weight * std::log(s.b1 / s.b2);
+            rhs(row, 1) = weight * std::log(s.g1 / s.g2);
+            rhs(row, 2) = weight * std::log(s.r1 / s.r2);
             ++row;
         }
     design.row(row).setTo(10);
@@ -85,9 +88,9 @@ static std::vector<Color> cpuGains(const std::vector<cv::Mat> &images, const std
         for (int i = range.start; i < range.end; ++i)
             for (int p = 0; p < pixels; ++p) {
                 float x, y;
-                if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.15f) {
+                if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.03f) {
                     Color v = sample(images[i].data, vig.data(), k, x, y);
-                    if (inExposureRange(v))
+                    if (inExposureRange(v, vignetteAt(vig.data(), k, x, y)))
                         vals[i][p] = v;
                 }
             }
@@ -115,7 +118,7 @@ static std::vector<Color> cpuGains(const std::vector<cv::Mat> &images, const std
 }
 
 cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d> &poses, double hfov,
-               int width, float power, bool gpu, bool correctGains, cv::Mat *weights) {
+               int width, float power, bool gpu, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
     if (input.empty() || input.size() != poses.size())
         throw std::invalid_argument("render requires one pose per image");
     Intrinsics k = intrinsics(input.front().size(), hfov);
@@ -128,19 +131,20 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
         cams.push_back(camera(poses[i]));
     }
     if (gpu)
-        return renderCuda(images, cams, k, width, power, correctGains, weights);
+        return renderCuda(images, cams, k, width, power, correctGains, weights, finalGains);
     auto dirs = directions(width);
     auto vig = vignetteScale(k);
     auto gains =
         correctGains ? cpuGains(images, cams, k, vig) : std::vector<Color>(images.size(), {1, 1, 1});
-    cv::Mat out(width / 2, width, CV_8UC3);
+    if (finalGains) { calibrateWhite(images, vig, gains); *finalGains = gains; }
+    cv::Mat out(width / 2, width, finalGains ? CV_32FC3 : CV_8UC3);
     if (weights)
         weights->create(out.size(), CV_32F);
     cv::parallel_for_(cv::Range(0, out.rows), [&](const auto &range) {
         for (int y = range.start; y < range.end; ++y)
             for (int x = 0; x < width; ++x) {
                 int p = y * width + x;
-                Color acc{};
+                BlendSum acc;
                 float sum = 0;
                 for (size_t i = 0; i < cams.size(); ++i) {
                     float u, v;
@@ -148,13 +152,15 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
                         continue;
                     float w = std::pow(edgeWeight(u, v, k), power) + 1.e-4f;
                     Color c = sample(images[i].data, vig.data(), k, u, v);
-                    acc.b += w * c.b / gains[i].b;
-                    acc.g += w * c.g / gains[i].g;
-                    acc.r += w * c.r / gains[i].r;
+                    acc.add(c, gains[i], w, vignetteAt(vig.data(), k, u, v), correctGains);
                     sum += w;
                 }
-                out.ptr<cv::Vec3b>(y)[x] = {encodeByte(acc.b, sum), encodeByte(acc.g, sum),
-                                            encodeByte(acc.r, sum)};
+                if (finalGains) {
+                    auto channel=[](float value,float w){ return w > 1.e-8f ? 255.f*value/w : 0.f; };
+                    out.ptr<cv::Vec3f>(y)[x] = {channel(acc.value.b,acc.weight.b),channel(acc.value.g,acc.weight.g),
+                                                channel(acc.value.r,acc.weight.r)};
+                } else out.ptr<cv::Vec3b>(y)[x] = {encodeByte(acc.value.b, acc.weight.b), encodeByte(acc.value.g, acc.weight.g),
+                                            encodeByte(acc.value.r, acc.weight.r)};
                 if (weights)
                     weights->ptr<float>(y)[x] = sum;
             }
@@ -164,13 +170,49 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
 } // namespace erp::detail
 
 namespace erp {
+namespace {
+// Suppress sub-grey-level noise in flat regions without smoothing local texture.
+// Longitude wraps, so both filtering stages see the opposite edge of the panorama.
+void denoiseFlatRegions(cv::Mat &pano) {
+    constexpr int pad = 7;  // Gaussian radius 3 followed by a radius-4 local mean
+    cv::Mat padded, image, luminance, blurred, energy, filtered;
+    cv::copyMakeBorder(pano, padded, 0, 0, pad, pad, cv::BORDER_WRAP);
+    padded.convertTo(image, CV_32FC3);
+    cv::cvtColor(image, luminance, cv::COLOR_BGR2GRAY);
+    cv::GaussianBlur(luminance, blurred, {7, 7}, 1.1);
+    cv::subtract(luminance, blurred, energy);
+    cv::multiply(energy, energy, energy);
+    cv::blur(energy, energy, {9, 9});
+    cv::bilateralFilter(image, filtered, 5, 5.5, 1.1);
+
+    constexpr float noiseVariance = 1.2f * 1.2f;
+    cv::parallel_for_(cv::Range(0, pano.rows), [&](const cv::Range &rows) {
+        for (int y = rows.start; y < rows.end; ++y) {
+            const auto *src = image.ptr<cv::Vec3f>(y) + pad;
+            const auto *smooth = filtered.ptr<cv::Vec3f>(y) + pad;
+            const float *localVariance = energy.ptr<float>(y) + pad;
+            auto *out = pano.ptr<cv::Vec3f>(y);
+            for (int x = 0; x < pano.cols; ++x) {
+                const float fraction = std::clamp((noiseVariance - localVariance[x]) /
+                                                  (0.75f * noiseVariance), 0.f, 1.f);
+                out[x] = src[x] + (smooth[x] - src[x]) * fraction;
+            }
+        }
+    });
+}
+} // namespace
+
 cv::Mat renderPanorama(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,
                        double hfov, bool useGpu, bool correctGains) {
-    // Keep the CPU fallback unchanged; the supersampled CUDA path is validated on Jetson.
-    if (!useGpu)
-        return detail::render(images, poses, hfov, 2048, 0.7f, false, correctGains, nullptr);
-    cv::Mat out = detail::render(images, poses, hfov, 4096, 0.7f, true, correctGains, nullptr);
-    cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
+    const int width = useGpu ? 4096 : 2048;
+    std::vector<detail::Color> gains;
+    cv::Mat out = detail::render(images, poses, hfov, width, 0.7f, useGpu, correctGains, nullptr, correctGains ? &gains : nullptr);
+    if (useGpu)
+        cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
+    if (correctGains) {
+        denoiseFlatRegions(out);
+        detail::restoreHighlights(out, images, poses, hfov, gains);
+    }
     return out;
 }
 } // namespace erp

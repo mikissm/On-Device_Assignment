@@ -1,0 +1,99 @@
+{
+  "cmd": "ERP_MODEL_DIR=/home/robit-on/On-Device_Assignment/On-Device_Assignment/models /home/robit-on/On-Device_Assignment/On-Device_Assignment/build/run_s2 --images {images} --out {out}",
+  "limit_s": 300.0,
+  "mean_seconds": 14.03,
+  "sets": [
+    {
+      "set": "t01",
+      "seconds": 14.57,
+      "status": "ok",
+      "psnr": 40.341,
+      "lpips": 0.0118,
+      "tilt_deg": 0.221,
+      "score": 98.82
+    },
+    {
+      "set": "t02",
+      "seconds": 13.17,
+      "status": "ok",
+      "psnr": 42.907,
+      "lpips": 0.0078,
+      "tilt_deg": 0.86,
+      "score": 99.22
+    },
+    {
+      "set": "t03",
+      "seconds": 13.43,
+      "status": "ok",
+      "psnr": 42.328,
+      "lpips": 0.0094,
+      "tilt_deg": 0.575,
+      "score": 99.06
+    },
+    {
+      "set": "t04",
+      "seconds": 13.32,
+      "status": "ok",
+      "psnr": 44.229,
+      "lpips": 0.0085,
+      "tilt_deg": 0.544,
+      "score": 99.15
+    },
+    {
+      "set": "t05",
+      "seconds": 13.97,
+      "status": "ok",
+      "psnr": 42.932,
+      "lpips": 0.0074,
+      "tilt_deg": 0.693,
+      "score": 99.26
+    },
+    {
+      "set": "t06",
+      "seconds": 13.89,
+      "status": "ok",
+      "psnr": 42.084,
+      "lpips": 0.0122,
+      "tilt_deg": 0.345,
+      "score": 98.78
+    },
+    {
+      "set": "t07",
+      "seconds": 15.49,
+      "status": "ok",
+      "psnr": 35.712,
+      "lpips": 0.011,
+      "tilt_deg": 0.728,
+      "score": 98.9
+    },
+    {
+      "set": "t08",
+      "seconds": 13.79,
+      "status": "ok",
+      "psnr": 43.232,
+      "lpips": 0.0089,
+      "tilt_deg": 1.05,
+      "score": 99.11
+    },
+    {
+      "set": "t09",
+      "seconds": 13.61,
+      "status": "ok",
+      "psnr": 45.324,
+      "lpips": 0.0091,
+      "tilt_deg": 0.435,
+      "score": 99.09
+    },
+    {
+      "set": "t10",
+      "seconds": 15.04,
+      "status": "ok",
+      "psnr": 41.226,
+      "lpips": 0.0098,
+      "tilt_deg": 0.986,
+      "score": 99.02
+    }
+  ],
+  "mean_quality": 99.041,
+  "scoring": "Jetson inference. Cross-checked on macOS with score_fast.py running the original score.py."
+}

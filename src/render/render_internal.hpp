@@ -10,9 +10,13 @@ Intrinsics intrinsics(cv::Size size, double hfov);
 std::vector<float> vignetteScale(const Intrinsics &k);
 std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n);
 cv::Mat render(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses, double hfov,
-               int width, float power, bool gpu, bool gains, cv::Mat *maskWeights);
+               int width, float power, bool gpu, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
 cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
-                   int width, float power, bool gains, cv::Mat *maskWeights);
+                   int width, float power, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
+
+void calibrateWhite(const std::vector<cv::Mat> &images, const std::vector<float> &vig, std::vector<Color> &gains);
+void restoreHighlights(cv::Mat &pano, const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,
+                       double hfov, const std::vector<Color> &gains);
 
 struct ReferencePixel {
     Direction dir;

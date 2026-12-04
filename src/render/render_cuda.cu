@@ -77,9 +77,9 @@ __global__ void warpSamples(const unsigned char *images, const float *vig, const
     int i = blockIdx.y;
     float x, y;
     Color c = {-1, -1, -1};
-    if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.15f) {
+    if (project(dirs[p], cams[i], k, x, y) && edgeWeight(x, y, k) > 0.03f) {
         c = sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y);
-        if (!inExposureRange(c))
+        if (!inExposureRange(c, vignetteAt(vig, k, x, y)))
             c.b = -1;
     }
     samples[i * pixels + p] = c;
@@ -107,12 +107,12 @@ __global__ void measureOverlaps(const Color *samples, const int2 *pairs, int pix
 
 __global__ void blend(const unsigned char *images, const float *vig, const Camera *cams,
                       const Color *gains, const Direction *dirs, Intrinsics k, int pixels, int n,
-                      float power, bool cubic, unsigned char *out, float *weights) {
+                      float power, bool cubic, bool exposureBlend, unsigned char *out, float *linear, float *weights) {
     int p = blockIdx.x * blockDim.x + threadIdx.x;
     if (p >= pixels)
         return;
     Direction d = dirs[p];
-    Color acc{};
+    BlendSum acc;
     float sum = 0;
     for (int i = 0; i < n; ++i) {
         float x, y;
@@ -121,15 +121,18 @@ __global__ void blend(const unsigned char *images, const float *vig, const Camer
         float w = powf(edgeWeight(x, y, k), power) + 1.e-4f;
         Color c = cubic ? sampleCubic(images + size_t(i) * k.w * k.h * 3, vig, k, x, y)
                         : sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y);
-        Color g = gains[i];
-        acc.b += w * c.b / g.b;
-        acc.g += w * c.g / g.g;
-        acc.r += w * c.r / g.r;
+        acc.add(c, gains[i], w, vignetteAt(vig, k, x, y), exposureBlend);
         sum += w;
     }
-    out[3 * p] = encodeByte(acc.b, sum);
-    out[3 * p + 1] = encodeByte(acc.g, sum);
-    out[3 * p + 2] = encodeByte(acc.r, sum);
+    if (linear) {
+        linear[3*p] = acc.weight.b > 1.e-8f ? 255.f * acc.value.b / acc.weight.b : 0.f;
+        linear[3*p+1] = acc.weight.g > 1.e-8f ? 255.f * acc.value.g / acc.weight.g : 0.f;
+        linear[3*p+2] = acc.weight.r > 1.e-8f ? 255.f * acc.value.r / acc.weight.r : 0.f;
+    } else {
+        out[3 * p] = encodeByte(acc.value.b, acc.weight.b);
+        out[3 * p + 1] = encodeByte(acc.value.g, acc.weight.g);
+        out[3 * p + 2] = encodeByte(acc.value.r, acc.weight.r);
+    }
     if (weights)
         weights[p] = sum;
 }
@@ -233,7 +236,7 @@ std::unique_ptr<Similarity> gpuSimilarity(const cv::Mat &gray, Intrinsics k) {
 }
 
 cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
-                   int width, float power, bool correctGains, cv::Mat *weights) {
+                   int width, float power, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
     int n = images.size(), pixels = width * (width / 2);
     size_t imageBytes = size_t(k.w) * k.h * 3;
     DeviceBuffer<unsigned char> packed(imageBytes * n);
@@ -246,20 +249,23 @@ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera>
     inverseVig.upload(vig.data(), vig.size());
     auto hostGains =
         correctGains ? estimateCuda(packed, inverseVig, cams, k, n) : std::vector<Color>(n, {1, 1, 1});
+    if (finalGains) { calibrateWhite(images, vig, hostGains); *finalGains = hostGains; }
     DeviceBuffer<Color> gains(n);
     gains.upload(hostGains.data(), n);
     auto dirs = directions(width);
     DeviceBuffer<Direction> gpuDirs(pixels);
     gpuDirs.upload(dirs.data(), pixels);
-    DeviceBuffer<unsigned char> output(3 * pixels);
+    DeviceBuffer<unsigned char> output(finalGains ? 0 : 3 * pixels);
+    DeviceBuffer<float> linear(finalGains ? 3 * pixels : 0);
     DeviceBuffer<float> wsum(weights ? pixels : 0);
     blend<<<(pixels + threads - 1) / threads, threads>>>(packed.ptr, inverseVig.ptr, cams.ptr, gains.ptr,
                                                          gpuDirs.ptr, k, pixels, n, power,
-                                                         (width == 4096), output.ptr,
-                                                         wsum.ptr);
+                                                         (width == 4096), correctGains, output.ptr,
+                                                         linear.ptr, wsum.ptr);
     check(cudaGetLastError(), "ERP blend");
-    cv::Mat out(width / 2, width, CV_8UC3);
-    output.download(out.data, 3 * pixels);
+    cv::Mat out(width / 2, width, finalGains ? CV_32FC3 : CV_8UC3);
+    if (finalGains) linear.download(out.ptr<float>(), 3 * pixels);
+    else output.download(out.data, 3 * pixels);
     if (weights) {
         weights->create(out.size(), CV_32F);
         wsum.download(weights->ptr<float>(), pixels);
