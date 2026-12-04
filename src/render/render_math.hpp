@@ -60,11 +60,11 @@ ERP_HD inline Color sample(const unsigned char *src, const float *vig, const Int
     return out;
 }
 
-// Final-render bicubic: Keys alpha=-0.75, border replication.
+// Final-render bicubic: Keys alpha=-0.9, border replication.
 ERP_HD inline float cubicWeight(float d) {
     d = fabsf(d);
-    if (d <= 1.f) return ((1.25f * d - 2.25f) * d) * d + 1.f;
-    if (d < 2.f) return ((-0.75f * d + 3.75f) * d - 6.f) * d + 3.f;
+    if (d <= 1.f) return ((1.10f * d - 2.10f) * d) * d + 1.f;
+    if (d < 2.f) return ((-0.90f * d + 4.50f) * d - 7.20f) * d + 3.60f;
     return 0.f;
 }
 ERP_HD inline Color sampleCubic(const unsigned char *src, const float *vig,
@@ -106,7 +106,7 @@ ERP_HD inline bool inExposureRange(Color p, float inverseVignette) {
 // A channel near sensor saturation supplies less reliable radiance in an overlap.
 ERP_HD inline float exposureWeight(float corrected, float inverseVignette) {
     const float sensor = corrected / inverseVignette;
-    return fminf(1.f, fmaxf(0.015f, (253.f - sensor) / 12.f));
+    return fminf(1.f, fmaxf(0.001f, (251.5f - sensor) / 8.f));
 }
 
 struct BlendSum {
@@ -115,9 +115,13 @@ struct BlendSum {
     ERP_HD void add(Color c, Color gain, float feather, float inverseVignette, bool correctExposure) {
         Color w{feather, feather, feather};
         if (correctExposure) {
+            // Inverse-variance weighting accounts for sensor noise after dividing by gain.
             w.b *= exposureWeight(c.b, inverseVignette);
+            w.b *= gain.b * gain.b;
             w.g *= exposureWeight(c.g, inverseVignette);
+            w.g *= gain.g * gain.g;
             w.r *= exposureWeight(c.r, inverseVignette);
+            w.r *= gain.r * gain.r;
         }
         value.b += w.b * c.b / gain.b;
         value.g += w.g * c.g / gain.g;

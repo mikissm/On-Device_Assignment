@@ -10,7 +10,7 @@ void calibrateWhite(const std::vector<cv::Mat> &images, const std::vector<float>
     for (size_t i = 0; i < images.size(); ++i) {
         const auto &im = images[i];
         cv::Mat blurred;
-        cv::GaussianBlur(im, blurred, {5, 5}, 1.1);
+        cv::GaussianBlur(im, blurred, {9, 9}, 2.0);
         const float g[] = {gains[i].b, gains[i].g, gains[i].r};
         for (int y = 3; y < im.rows - 3; y += 6) {
             const auto *row = blurred.ptr<cv::Vec3b>(y);
@@ -25,7 +25,7 @@ void calibrateWhite(const std::vector<cv::Mat> &images, const std::vector<float>
         auto &v = levels[c];
         if (v.size() < 1000)
             return;
-        auto it = v.begin() + size_t(.9995 * (v.size() - 1));
+        auto it = v.begin() + size_t(.9997 * (v.size() - 1));
         std::nth_element(v.begin(), it, v.end());
         white[c] = *it;
     }
@@ -72,32 +72,96 @@ cv::Mat propagate(const cv::Mat &x, const cv::Mat &confidence) {
     return filled;
 }
 
-// Use only neighbors bright enough to agree with a saturated observation.
-// Keep the intensity constraint per output pixel so boundaries do not borrow a brighter correction.
+struct MissingChannel {
+    int y, x, channel;
+    float weight;
+};
+
 void correctCensoredColor(cv::Mat &filled, const cv::Mat &confidence) {
     cv::Mat guide;
     cv::min(filled, 255., guide);
     cv::max(guide, 0., guide);
-    const cv::Mat &observed = confidence;
-    cv::Mat missing = cv::Scalar::all(1) - observed;
-    cv::Mat adjustment = cv::Mat::zeros(guide.size(), guide.type());
-    const int step = 8;
-    for (int low = 178; low <= 250; low += step) {
-        cv::Mat proximity = cv::Scalar::all(1) - cv::abs(guide - cv::Scalar::all(low)) / step;
-        cv::max(proximity, 0., proximity);
-        const auto mass = cv::sum(proximity.mul(missing));
-        const double count = mass[0] + mass[1] + mass[2];
-        if (count < 1.)
+    constexpr int first = 178, step = 8, bands = 10;
+    std::array<std::vector<MissingChannel>, bands> holes;
+    std::array<double, bands> mass{};
+    bool anyMissing = false;
+    for (int y = 0; y < guide.rows; ++y) {
+        const auto *color = guide.ptr<cv::Vec3f>(y);
+        const auto *observed = confidence.ptr<cv::Vec3f>(y);
+        for (int x = 0; x < guide.cols; ++x) {
+            for (int c = 0; c < 3; ++c) {
+                const float missing = 1.f - observed[x][c];
+                if (missing <= 0.f)
+                    continue;
+                anyMissing = true;
+                if (color[x][c] <= first - step)
+                    continue;
+                // Interpolate predictions from the two nearest brightness bands.
+                const float level = (color[x][c] - first) / step;
+                const int lower = static_cast<int>(std::floor(level));
+                for (int band = std::max(0, lower); band <= std::min(bands - 1, lower + 1); ++band) {
+                    const float weight = missing * (1.f - std::abs(level - band));
+                    if (weight > 0.f) {
+                        holes[band].push_back({y, x, c, weight});
+                        mass[band] += weight;
+                    }
+                }
+            }
+        }
+    }
+    if (!anyMissing) {
+        filled = guide;
+        return;
+    }
+
+    // Average reliable samples before dividing to avoid mixing clipped colors into the donors.
+    const cv::Mat observed = down(confidence);
+    cv::Mat donors;
+    cv::divide(down(guide.mul(confidence)), cv::max(observed, 1.e-6), donors);
+    cv::Mat out = guide.clone();
+    for (int band = 0; band < bands; ++band) {
+        if (mass[band] < 1.)
             continue;
-        cv::Mat select = (guide - cv::Scalar::all(low - 7.f)) / 8.f;
+        const float low = first + band * step;
+        cv::Mat select = (donors - cv::Scalar::all(low - 7.f)) / 8.f;
         cv::min(select, 1., select);
         cv::max(select, 0., select);
-        const cv::Mat candidate = propagate(guide, select.mul(observed));
-        cv::Mat correction;
-        cv::max(candidate - guide, -1., correction);
-        adjustment += correction.mul(proximity);
+        const cv::Mat estimate = propagate(donors, select.mul(observed));
+        // Read the half-resolution estimate only where the full-resolution channel is missing.
+        for (const auto &pixel : holes[band]) {
+            const int y = pixel.y / 2, x = pixel.x / 2, c = pixel.channel;
+            const int nextX = (x + 1) % estimate.cols;
+            const auto *row = estimate.ptr<cv::Vec3f>(y);
+            const auto *next = estimate.ptr<cv::Vec3f>(std::min(y + 1, estimate.rows - 1));
+            const float fx = (pixel.x % 2) * .5f, fy = (pixel.y % 2) * .5f;
+            const float top = row[x][c] + fx * (row[nextX][c] - row[x][c]);
+            const float bottom = next[x][c] + fx * (next[nextX][c] - next[x][c]);
+            const float predicted = top + fy * (bottom - top);
+            const float raw = guide.at<cv::Vec3f>(pixel.y, pixel.x)[c];
+            out.at<cv::Vec3f>(pixel.y, pixel.x)[c] += pixel.weight * std::max(-1.f, predicted - raw);
+        }
     }
-    filled = guide + adjustment.mul(missing);
+
+    // Reliable channels at the same pixel retain fine luminance detail even if a sibling clipped.
+    cv::Mat padded, blurred;
+    cv::copyMakeBorder(guide, padded, 0, 0, 5, 5, cv::BORDER_WRAP);
+    cv::GaussianBlur(padded, blurred, {11, 11}, 2.2);
+    for (int y = 0; y < guide.rows; ++y) {
+        const auto *src = guide.ptr<cv::Vec3f>(y);
+        const auto *smooth = blurred.ptr<cv::Vec3f>(y) + 5;
+        const auto *reliable = confidence.ptr<cv::Vec3f>(y);
+        auto *dst = out.ptr<cv::Vec3f>(y);
+        for (int x = 0; x < guide.cols; ++x) {
+            const cv::Vec3f detail = src[x] - smooth[x];
+            const float weight = reliable[x][0] + reliable[x][1] + reliable[x][2];
+            if (weight < .25f || weight == 3.f)
+                continue;
+            const float common = std::clamp(detail.dot(reliable[x]) / weight, -4.f, 4.f);
+            for (int c = 0; c < 3; ++c)
+                dst[x][c] += .65f * common * (1.f - reliable[x][c]);
+        }
+    }
+    filled = out;
 }
 } // namespace
 

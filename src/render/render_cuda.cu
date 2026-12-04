@@ -106,12 +106,14 @@ __global__ void measureOverlaps(const Color *samples, const int2 *pairs, int pix
 }
 
 __global__ void blend(const unsigned char *images, const float *vig, const Camera *cams,
-                      const Color *gains, const Direction *dirs, Intrinsics k, int pixels, int n,
+                      const Color *gains, const SinCos *longitude, const SinCos *latitude,
+                      Intrinsics k, int width, int pixels, int n,
                       float power, bool cubic, bool exposureBlend, unsigned char *out, float *linear, float *weights) {
     int p = blockIdx.x * blockDim.x + threadIdx.x;
     if (p >= pixels)
         return;
-    Direction d = dirs[p];
+    const SinCos lon = longitude[p % width], lat = latitude[p / width];
+    const Direction d{lat.cosine * lon.sine, lat.sine, lat.cosine * lon.cosine};
     BlendSum acc;
     float sum = 0;
     for (int i = 0; i < n; ++i) {
@@ -252,14 +254,16 @@ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera>
     if (finalGains) { calibrateWhite(images, vig, hostGains); *finalGains = hostGains; }
     DeviceBuffer<Color> gains(n);
     gains.upload(hostGains.data(), n);
-    auto dirs = directions(width);
-    DeviceBuffer<Direction> gpuDirs(pixels);
-    gpuDirs.upload(dirs.data(), pixels);
+    // Directions are separable in latitude and longitude. Upload only one row and one column.
+    const DirectionAxes axes(width);
+    DeviceBuffer<SinCos> gpuLon(axes.longitude.size()), gpuLat(axes.latitude.size());
+    gpuLon.upload(axes.longitude.data(), axes.longitude.size());
+    gpuLat.upload(axes.latitude.data(), axes.latitude.size());
     DeviceBuffer<unsigned char> output(finalGains ? 0 : 3 * pixels);
     DeviceBuffer<float> linear(finalGains ? 3 * pixels : 0);
     DeviceBuffer<float> wsum(weights ? pixels : 0);
     blend<<<(pixels + threads - 1) / threads, threads>>>(packed.ptr, inverseVig.ptr, cams.ptr, gains.ptr,
-                                                         gpuDirs.ptr, k, pixels, n, power,
+                                                         gpuLon.ptr, gpuLat.ptr, k, width, pixels, n, power,
                                                          (width == 4096), correctGains, output.ptr,
                                                          linear.ptr, wsum.ptr);
     check(cudaGetLastError(), "ERP blend");

@@ -4,6 +4,13 @@
 #include <memory>
 
 namespace erp::detail {
+struct SinCos {
+    float sine, cosine;
+};
+struct DirectionAxes {
+    explicit DirectionAxes(int width);
+    std::vector<SinCos> longitude, latitude;
+};
 std::vector<Direction> directions(int width);
 Camera camera(const cv::Matx33d &rotation);
 Intrinsics intrinsics(cv::Size size, double hfov);

@@ -1,0 +1,46 @@
+{
+  "dataset": "jet_hold/sets",
+  "inference_host": "robit",
+  "scoring": "Both versions scored on macOS with the project score_fast.py wrapper around score.py.",
+  "baseline_commit": "8344525",
+  "mean_before": 97.98,
+  "mean_after": 98.083,
+  "sets": [
+    {
+      "set": "burnt_warehouse",
+      "before": 97.51,
+      "after": 97.65,
+      "delta": 0.14
+    },
+    {
+      "set": "crossfit_gym",
+      "before": 98.8,
+      "after": 98.86,
+      "delta": 0.06
+    },
+    {
+      "set": "georgentor",
+      "before": 97.49,
+      "after": 97.61,
+      "delta": 0.12
+    },
+    {
+      "set": "hikers_cave",
+      "before": 97.01,
+      "after": 97.15,
+      "delta": 0.14
+    },
+    {
+      "set": "large_corridor",
+      "before": 98.59,
+      "after": 98.66,
+      "delta": 0.07
+    },
+    {
+      "set": "pine_attic",
+      "before": 98.48,
+      "after": 98.57,
+      "delta": 0.09
+    }
+  ]
+}

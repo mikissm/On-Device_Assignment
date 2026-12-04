@@ -4,20 +4,27 @@
 #include <opencv2/imgproc.hpp>
 
 namespace erp::detail {
-std::vector<Direction> directions(int width) {
-    int h = width / 2;
-    std::vector<float> sn(width), cs(width);
+DirectionAxes::DirectionAxes(int width) : longitude(width), latitude(width / 2) {
     for (int x = 0; x < width; ++x) {
-        double lon = ((x + 0.5) / width - 0.5) * 2 * CV_PI;
-        sn[x] = std::sin(lon);
-        cs[x] = std::cos(lon);
+        const double lon = ((x + 0.5) / width - 0.5) * 2 * CV_PI;
+        longitude[x] = {float(std::sin(lon)), float(std::cos(lon))};
     }
-    std::vector<Direction> dirs(width * h);
-    for (int y = 0; y < h; ++y) {
-        double lat = (0.5 - (y + 0.5) / h) * CV_PI;
-        float sy = std::sin(lat), cy = std::cos(lat);
-        for (int x = 0; x < width; ++x)
-            dirs[y * width + x] = {cy * sn[x], sy, cy * cs[x]};
+    const int height = width / 2;
+    for (int y = 0; y < height; ++y) {
+        const double lat = (0.5 - (y + 0.5) / height) * CV_PI;
+        latitude[y] = {float(std::sin(lat)), float(std::cos(lat))};
+    }
+}
+
+std::vector<Direction> directions(int width) {
+    const DirectionAxes axes(width);
+    std::vector<Direction> dirs(width * (width / 2));
+    for (int y = 0; y < width / 2; ++y) {
+        const auto lat = axes.latitude[y];
+        for (int x = 0; x < width; ++x) {
+            const auto lon = axes.longitude[x];
+            dirs[y * width + x] = {lat.cosine * lon.sine, lat.sine, lat.cosine * lon.cosine};
+        }
     }
     return dirs;
 }
@@ -206,7 +213,9 @@ cv::Mat renderPanorama(const std::vector<cv::Mat> &images, const std::vector<cv:
                        double hfov, bool useGpu, bool correctGains) {
     const int width = useGpu ? 4096 : 2048;
     std::vector<detail::Color> gains;
-    cv::Mat out = detail::render(images, poses, hfov, width, 0.7f, useGpu, correctGains, nullptr, correctGains ? &gains : nullptr);
+    const float featherPower = correctGains ? 0.12f : 0.7f;
+    cv::Mat out = detail::render(images, poses, hfov, width, featherPower, useGpu, correctGains, nullptr,
+                                 correctGains ? &gains : nullptr);
     if (useGpu)
         cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
     if (correctGains) {
