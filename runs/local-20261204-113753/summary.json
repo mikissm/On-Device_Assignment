@@ -1,0 +1,98 @@
+{
+  "cmd": "ERP_MODEL_DIR=/home/team4/On-Device_Assignment/models /home/team4/On-Device_Assignment/build/run_s2 --images {images} --out {out}",
+  "limit_s": 300.0,
+  "mean_seconds": 11.69,
+  "sets": [
+    {
+      "set": "t01",
+      "seconds": 11.92,
+      "status": "ok",
+      "psnr": 30.383,
+      "lpips": 0.0303,
+      "tilt_deg": 0.214,
+      "score": 85.43
+    },
+    {
+      "set": "t02",
+      "seconds": 10.86,
+      "status": "ok",
+      "psnr": 32.964,
+      "lpips": 0.0198,
+      "tilt_deg": 0.859,
+      "score": 92.93
+    },
+    {
+      "set": "t03",
+      "seconds": 11.38,
+      "status": "ok",
+      "psnr": 40.834,
+      "lpips": 0.0126,
+      "tilt_deg": 0.579,
+      "score": 98.74
+    },
+    {
+      "set": "t04",
+      "seconds": 11.16,
+      "status": "ok",
+      "psnr": 40.852,
+      "lpips": 0.0178,
+      "tilt_deg": 0.539,
+      "score": 98.22
+    },
+    {
+      "set": "t05",
+      "seconds": 10.86,
+      "status": "ok",
+      "psnr": 41.77,
+      "lpips": 0.0124,
+      "tilt_deg": 0.699,
+      "score": 98.76
+    },
+    {
+      "set": "t06",
+      "seconds": 11.77,
+      "status": "ok",
+      "psnr": 37.115,
+      "lpips": 0.0202,
+      "tilt_deg": 0.34,
+      "score": 97.98
+    },
+    {
+      "set": "t07",
+      "seconds": 12.57,
+      "status": "ok",
+      "psnr": 34.763,
+      "lpips": 0.0136,
+      "tilt_deg": 0.726,
+      "score": 98.05
+    },
+    {
+      "set": "t08",
+      "seconds": 11.58,
+      "status": "ok",
+      "psnr": 42.737,
+      "lpips": 0.0126,
+      "tilt_deg": 1.052,
+      "score": 98.74
+    },
+    {
+      "set": "t09",
+      "seconds": 11.67,
+      "status": "ok",
+      "psnr": 44.281,
+      "lpips": 0.018,
+      "tilt_deg": 0.434,
+      "score": 98.2
+    },
+    {
+      "set": "t10",
+      "seconds": 13.12,
+      "status": "ok",
+      "psnr": 39.411,
+      "lpips": 0.015,
+      "tilt_deg": 0.977,
+      "score": 98.5
+    }
+  ],
+  "mean_quality": 96.555
+}

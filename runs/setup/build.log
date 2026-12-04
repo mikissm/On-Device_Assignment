@@ -1,0 +1,14 @@
+g++ -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -O3 -DNDEBUG -std=c++17 -MMD -MP -c src/app/run_s2.cpp -o build/app/run_s2.o
+g++ -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -O3 -DNDEBUG -std=c++17 -MMD -MP -c src/app/worker.cpp -o build/app/worker.o
+g++ -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -DERP_GEOMETRY_CUDA -O3 -DNDEBUG -std=c++17 -MMD -MP -c src/geometry/geometry.cpp -o build/geometry/geometry.o
+/usr/local/cuda/bin/nvcc -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -arch=sm_87 -O3 -std=c++17 -MMD -MP -c src/geometry/geometry_cuda.cu -o build/geometry/geometry_cuda.o
+g++ -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -O3 -DNDEBUG -std=c++17 -MMD -MP -c src/matching/matching.cpp -o build/matching/matching.o
+g++ -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -O3 -DNDEBUG -std=c++17 -MMD -MP -c src/matching/trt_runtime.cpp -o build/matching/trt_runtime.o
+/usr/local/cuda/bin/nvcc -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -arch=sm_87 -O3 -std=c++17 -MMD -MP -c src/matching/sift_cuda.cu -o build/matching/sift_cuda.o
+/usr/local/cuda/bin/nvcc -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -arch=sm_87 -O3 -std=c++17 -MMD -MP -c src/matching/superpoint.cu -o build/matching/superpoint.o
+/usr/local/cuda/bin/nvcc -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -arch=sm_87 -O3 -std=c++17 -MMD -MP -c src/matching/lightglue.cu -o build/matching/lightglue.o
+g++ -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -O3 -DNDEBUG -std=c++17 -MMD -MP -c src/render/render.cpp -o build/render/render.o
+/usr/local/cuda/bin/nvcc -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -arch=sm_87 -O3 -std=c++17 -MMD -MP -c src/render/render_cuda.cu -o build/render/render_cuda.o
+g++ -Iinclude -I/usr/include/opencv4 -I/usr/local/cuda/include -O3 -DNDEBUG -std=c++17 -MMD -MP -c src/render/place.cpp -o build/render/place.o
+g++ build/app/run_s2.o -o build/run_s2 -lopencv_imgcodecs -lopencv_core
+g++ build/app/worker.o build/geometry/geometry.o build/geometry/geometry_cuda.o build/matching/matching.o build/matching/trt_runtime.o build/matching/sift_cuda.o build/matching/superpoint.o build/matching/lightglue.o build/render/render.o build/render/render_cuda.o build/render/place.o -o build/erp_worker -lopencv_calib3d -lopencv_features2d -lopencv_imgproc -lopencv_imgcodecs -lopencv_core -L/usr/local/cuda/lib64 -Wl,-rpath,/usr/local/cuda/lib64 -lcudart -lnvinfer -lcublas -pthread

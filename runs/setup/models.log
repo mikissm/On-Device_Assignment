@@ -1,0 +1,25 @@
+Building 10.16.2.10 SuperPoint FP16 (384 MiB workspace)
+Wrote /home/team4/On-Device_Assignment/models/.erp-model-build.SATzTXI3/engines/superpoint.engine
+Prepared /home/team4/On-Device_Assignment/models/.erp-model-build.SATzTXI3/engines/lightglue_heads.bin and /home/team4/On-Device_Assignment/models/.erp-model-build.SATzTXI3/build/lightglue_weights.npz
+stage 0: 3306452 bytes, 14.0 s
+stage 1: 3306452 bytes, 4.0 s
+stage 2: 3306452 bytes, 4.0 s
+stage 3: 3306452 bytes, 3.9 s
+stage 4: 3306452 bytes, 3.9 s
+stage 5: 3306452 bytes, 4.4 s
+stage 6: 3306452 bytes, 4.3 s
+stage 7: 3306452 bytes, 4.4 s
+stage 8: 3306452 bytes, 4.4 s
+Published 10 TensorRT engines and native LightGlue weights in /home/team4/On-Device_Assignment/models/trt
+total 34M
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_0.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_1.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_2.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_3.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_4.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_5.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_6.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_7.engine
+-rw-rw-r-- 1 team4 team4 3.2M Dec  3 19:26 lightglue_8.engine
+-rw-rw-r-- 1 team4 team4 2.3M Dec  3 19:25 lightglue_heads.bin
+-rw-r--r-- 1 team4 team4 2.7M Dec  3 19:25 superpoint.engine

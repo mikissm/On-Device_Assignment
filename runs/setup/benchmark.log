@@ -1,0 +1,22 @@
+runs/team4-20261203-192644
+RUN {'set': 't01', 'make_run_seconds': 16.04, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't02', 'make_run_seconds': 11.304, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't03', 'make_run_seconds': 11.929, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't04', 'make_run_seconds': 11.781, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't05', 'make_run_seconds': 11.758, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't06', 'make_run_seconds': 11.965, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't07', 'make_run_seconds': 13.078, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't08', 'make_run_seconds': 12.175, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't09', 'make_run_seconds': 11.958, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+RUN {'set': 't10', 'make_run_seconds': 13.024, 'matcher': 'hybrid', 'backend': 'tensorrt', 'device': 'cuda'}
+SCORE t01 85.43
+SCORE t02 92.93
+SCORE t03 98.74
+SCORE t04 98.22
+SCORE t05 98.76
+SCORE t06 97.98
+SCORE t07 98.05
+SCORE t08 98.74
+SCORE t09 98.2
+SCORE t10 98.5
+MEANS {'make_run_seconds': 12.5012, 'score': 96.555, 'psnr': 38.511, 'lpips': 0.01723}
