@@ -111,8 +111,10 @@ ERP_HD inline float exposureWeight(float corrected, float inverseVignette) {
 
 struct BlendSum {
     Color value{}, weight{};
+    float noisePower = 0.f;
 
-    ERP_HD void add(Color c, Color gain, float feather, float inverseVignette, bool correctExposure) {
+    ERP_HD void add(Color c, Color gain, float feather, float inverseVignette, bool correctExposure,
+                    bool trackNoise) {
         Color w{feather, feather, feather};
         if (correctExposure) {
             // Inverse-variance weighting accounts for sensor noise after dividing by gain.
@@ -129,6 +131,16 @@ struct BlendSum {
         weight.b += w.b;
         weight.g += w.g;
         weight.r += w.r;
+        if (trackNoise) {
+            // Independent sensor noise is scaled by lens shading and exposure correction.
+            // Green supplies most of the luminance used for the denoising decision.
+            const float noise = w.g * (255.f * inverseVignette / gain.g);
+            noisePower += noise * noise;
+        }
+    }
+
+    ERP_HD float noisePrecision() const {
+        return noisePower > 0.f ? weight.g * weight.g / noisePower : 0.f;
     }
 };
 

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <future>
@@ -37,7 +38,7 @@ fs::path engineDirectory() {
     throw std::runtime_error("TensorRT models/trt directory not found");
 }
 
-IndexPairs matchCpuSift(const cv::Mat& a, const cv::Mat& b) {
+IndexPairs matchCpuDescriptors(const cv::Mat& a, const cv::Mat& b, float ratio) {
     cv::BFMatcher matcher(cv::NORM_L2);
     std::vector<std::vector<cv::DMatch>> forward;
     std::vector<cv::DMatch> reverse;
@@ -47,7 +48,7 @@ IndexPairs matchCpuSift(const cv::Mat& a, const cv::Mat& b) {
     for (const auto& row : forward) {
         if (row.size() < 2) continue;
         const auto& best = row[0];
-        if (best.distance < 0.8f * row[1].distance && reverse[best.trainIdx].trainIdx == best.queryIdx)
+        if (best.distance < ratio * row[1].distance && reverse[best.trainIdx].trainIdx == best.queryIdx)
             pairs.emplace_back(best.queryIdx, best.trainIdx);
     }
     return pairs;
@@ -59,14 +60,14 @@ void appendMatches(PointPairs& output, const std::vector<cv::Point2f>& a,
     for (const auto& [i, j] : pairs) output.emplace_back(a.at(i), b.at(j));
 }
 
-struct SiftFeatures {
+struct ImageFeatures {
     std::vector<cv::Mat> descriptors;
     std::vector<std::vector<cv::Point2f>> points;
 };
 
-SiftFeatures detectRootSift(const std::vector<cv::Mat>& images) {
+ImageFeatures detectRootSift(const std::vector<cv::Mat>& images) {
     auto sift = cv::SIFT::create(4000, 3, 0.02);
-    SiftFeatures features;
+    ImageFeatures features;
     auto& descriptors = features.descriptors;
     auto& points = features.points;
     descriptors.resize(images.size());
@@ -87,21 +88,56 @@ SiftFeatures detectRootSift(const std::vector<cv::Mat>& images) {
     return features;
 }
 
-void addRootSift(const SiftFeatures& features, bool gpu, Matches& matches) {
+void addDescriptorMatches(const ImageFeatures& features, bool gpu, Matches& matches,
+                          int width = 128, float ratio = .8f, size_t minimum = 12) {
     const auto& descriptors = features.descriptors;
     const auto& points = features.points;
-    auto device = gpu ? std::make_unique<GpuSiftMatcher>(descriptors) : nullptr;
+    auto device = gpu ? std::make_unique<GpuDescriptorMatcher>(descriptors, width, ratio) : nullptr;
     for (int i = 0; i < static_cast<int>(points.size()); ++i) {
         for (int j = i + 1; j < static_cast<int>(points.size()); ++j) {
-            if (std::min(points[i].size(), points[j].size()) < 8) continue;
-            auto pairs = gpu ? device->match(i, j) : matchCpuSift(descriptors[i], descriptors[j]);
-            if (pairs.size() >= 12) appendMatches(matches[{i, j}], points[i], points[j], pairs);
+            if (std::min(points[i].size(), points[j].size()) < minimum) continue;
+            auto pairs = gpu ? device->match(i, j) : matchCpuDescriptors(descriptors[i], descriptors[j], ratio);
+            if (pairs.size() >= minimum) appendMatches(matches[{i, j}], points[i], points[j], pairs);
         }
     }
 }
 
+// Direct descriptor matches are cheap enough to test every pair before using LightGlue.
+Solution estimateOverlap(const std::vector<trt::LearnedFeatures>& learned) {
+    if (learned.size() < 4) return {};
+    ImageFeatures features;
+    for (const auto& view : learned) {
+        features.points.push_back(view.points);
+        cv::Mat descriptors;
+        if (!view.points.empty())
+            descriptors = cv::Mat(view.descriptors, false).reshape(1, static_cast<int>(view.points.size()));
+        features.descriptors.push_back(descriptors);
+    }
+    Matches matches;
+    addDescriptorMatches(features, true, matches, 256, .88f, 15);
+    try {
+        return solveGeometry(matches, static_cast<int>(learned.size()), learned.front().imageSize, .35, false);
+    } catch (const std::runtime_error&) {
+        // Insufficient geometric support leaves every pair eligible for LightGlue.
+        return {};
+    }
+}
+
+// A camera misses the entire other view if all four corner rays lie outside one image edge.
+bool outsideView(const cv::Matx33d& relative, double halfWidth, double halfHeight) {
+    const cv::Vec3d planes[] = {
+        {1, 0, halfWidth}, {-1, 0, halfWidth}, {0, 1, halfHeight}, {0, -1, halfHeight}
+    };
+    for (const auto& plane : planes) {
+        const auto normal = relative.t() * plane;
+        const double maximum = normal[2] + halfWidth * std::abs(normal[0]) + halfHeight * std::abs(normal[1]);
+        if (maximum < 0.) return true;
+    }
+    return false;
+}
+
 void addLearnedMatches(const std::vector<cv::Mat>& images, Matches& matches,
-                       std::map<std::string, double>& timing) {
+                       std::map<std::string, double>& timing, bool estimateVisibility = false) {
     auto start = Clock::now();
     const auto directory = engineDirectory();
     trt::Engines engines(directory);
@@ -115,11 +151,26 @@ void addLearnedMatches(const std::vector<cv::Mat>& images, Matches& matches,
     }
     timing["superpoint"] = elapsed(start);
     start = Clock::now();
+    const auto preview = estimateVisibility ? estimateOverlap(features) : Solution{};
+    if (estimateVisibility) timing["overlap_estimation"] = elapsed(start);
+    // Pad each side by six degrees to accommodate error in the initial rotations.
+    const double halfWidth = std::tan((std::clamp(preview.hfov, 72., 77.) * .5 + 6.) * CV_PI / 180.);
+    const double halfHeight = halfWidth * images.front().rows / images.front().cols;
     IndexPairs pairs;
-    for (int i = 0; i < static_cast<int>(features.size()); ++i)
-        for (int j = i + 1; j < static_cast<int>(features.size()); ++j)
-            if (std::min(features[i].points.size(), features[j].points.size()) >= 8) pairs.emplace_back(i, j);
+    for (int i = 0; i < static_cast<int>(features.size()); ++i) {
+        for (int j = i + 1; j < static_cast<int>(features.size()); ++j) {
+            if (std::min(features[i].points.size(), features[j].points.size()) < 12) continue;
+            const auto a = preview.poses.find(i), b = preview.poses.find(j);
+            if (a != preview.poses.end() && b != preview.poses.end()) {
+                const auto relative = a->second.t() * b->second;
+                if (outsideView(relative, halfWidth, halfHeight) || outsideView(relative.t(), halfWidth, halfHeight))
+                    continue;
+            }
+            pairs.emplace_back(i, j);
+        }
+    }
 
+    start = Clock::now();
     const trt::LightGlueImages prepared(features, weights);
     std::vector<IndexPairs> results(pairs.size());
     std::atomic<size_t> next{0};
@@ -155,7 +206,7 @@ Matches matchImages(const std::vector<cv::Mat>& images, const std::string& match
         addLearnedMatches(images, matches, timing);
     } else if (matcher == "sift") {
         const auto start = Clock::now();
-        addRootSift(detectRootSift(images), useGpu, matches);
+        addDescriptorMatches(detectRootSift(images), useGpu, matches);
         timing["rootsift"] = elapsed(start);
     } else {
         // SIFT detection only needs the CPU. Keep the two GPU matchers sequential.
@@ -167,10 +218,10 @@ Matches matchImages(const std::vector<cv::Mat>& images, const std::string& match
             return features;
         });
         Matches learned;
-        addLearnedMatches(images, learned, timing);
+        addLearnedMatches(images, learned, timing, true);
         const auto features = pending.get();
         const auto start = Clock::now();
-        addRootSift(features, useGpu, matches);
+        addDescriptorMatches(features, useGpu, matches);
         timing["rootsift"] = detectionSeconds + elapsed(start);
         // The geometry solver sees SIFT correspondences first, as in the serial pipeline.
         for (auto& [pair, correspondences] : learned) {

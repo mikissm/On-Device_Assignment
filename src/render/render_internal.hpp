@@ -4,6 +4,8 @@
 #include <memory>
 
 namespace erp::detail {
+enum class WeightMap { Coverage, NoisePrecision };
+
 struct SinCos {
     float sine, cosine;
 };
@@ -17,9 +19,11 @@ Intrinsics intrinsics(cv::Size size, double hfov);
 std::vector<float> vignetteScale(const Intrinsics &k);
 std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n);
 cv::Mat render(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses, double hfov,
-               int width, float power, bool gpu, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
+               int width, float power, bool gpu, bool gains, cv::Mat *weights, std::vector<Color> *finalGains = nullptr,
+               WeightMap weightMap = WeightMap::Coverage);
 cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
-                   int width, float power, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
+                   int width, float power, bool gains, cv::Mat *weights, std::vector<Color> *finalGains = nullptr,
+               WeightMap weightMap = WeightMap::Coverage);
 
 void calibrateWhite(const std::vector<cv::Mat> &images, const std::vector<float> &vig, std::vector<Color> &gains);
 void restoreHighlights(cv::Mat &pano, const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,

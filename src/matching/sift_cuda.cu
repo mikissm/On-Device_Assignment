@@ -8,7 +8,7 @@
 namespace erp {
 namespace {
 using gpu::Buffer;
-constexpr int dimensions = 128;
+constexpr int maxDimensions = 256;
 constexpr int threads = 128;
 
 void checkBlas(cublasStatus_t status) {
@@ -22,8 +22,8 @@ struct Blas {
     ~Blas() { cublasDestroy(handle); }
 };
 
-__global__ void squaredNorm(const float* descriptors, float* norms) {
-    __shared__ float values[dimensions];
+__global__ void squaredNorm(const float* descriptors, float* norms, int dimensions) {
+    __shared__ float values[maxDimensions];
     const int lane = threadIdx.x;
     const float value = descriptors[blockIdx.x * dimensions + lane];
     values[lane] = value * value;
@@ -56,7 +56,7 @@ struct NearestTwo {
     }
 };
 
-__global__ void forwardMatches(const float* distances, int countB, int* chosen) {
+__global__ void forwardMatches(const float* distances, int countB, int* chosen, float ratio) {
     const int row = blockIdx.x;
     const int lane = threadIdx.x;
     NearestTwo nearest{INFINITY, INFINITY, -1};
@@ -74,7 +74,7 @@ __global__ void forwardMatches(const float* distances, int countB, int* chosen) 
         __syncthreads();
     }
     if (lane == 0)
-        chosen[row] = sqrtf(partial[0].best) < 0.8f * sqrtf(partial[0].second) ? partial[0].index : -1;
+        chosen[row] = sqrtf(partial[0].best) < ratio * sqrtf(partial[0].second) ? partial[0].index : -1;
 }
 
 __global__ void reverseMatches(const float* distances, int countA, int countB, int* chosen) {
@@ -92,36 +92,43 @@ __global__ void reverseMatches(const float* distances, int countA, int countB, i
 struct Uploaded {
     int rows;
     Buffer<float> descriptors, norms;
-    explicit Uploaded(const cv::Mat& mat)
+    Uploaded(const cv::Mat& mat, int dimensions)
         : rows(mat.rows), descriptors(mat.total()), norms(mat.rows) {
         if (rows == 0) return;
         if (mat.type() != CV_32FC1 || mat.cols != dimensions || !mat.isContinuous())
-            throw std::runtime_error("Invalid SIFT descriptor layout");
+            throw std::runtime_error("Invalid descriptor layout");
         gpu::check(cudaMemcpy(descriptors.data(), mat.ptr<float>(), mat.total() * sizeof(float),
                               cudaMemcpyHostToDevice), "upload SIFT");
-        squaredNorm<<<rows, dimensions>>>(descriptors.data(), norms.data());
+        squaredNorm<<<rows, dimensions>>>(descriptors.data(), norms.data(), dimensions);
         gpu::check(cudaGetLastError(), "SIFT descriptor norm");
     }
 };
 }  // namespace
 
-struct GpuSiftMatcher::Impl {
+struct GpuDescriptorMatcher::Impl {
+    int dimensions{};
+    float ratio{};
     Blas blas;
     std::vector<Uploaded> images;
     Buffer<float> distances;
     Buffer<int> forward, reverse;
 };
 
-GpuSiftMatcher::GpuSiftMatcher(const std::vector<cv::Mat>& descriptors) : impl_(std::make_unique<Impl>()) {
-    for (const auto& image : descriptors) impl_->images.emplace_back(image);
+GpuDescriptorMatcher::GpuDescriptorMatcher(const std::vector<cv::Mat>& descriptors, int dimensions,
+                                           float ratio) : impl_(std::make_unique<Impl>()) {
+    if (dimensions != 128 && dimensions != 256) throw std::invalid_argument("unsupported descriptor width");
+    impl_->dimensions = dimensions;
+    impl_->ratio = ratio;
+    for (const auto& image : descriptors) impl_->images.emplace_back(image, dimensions);
 }
-GpuSiftMatcher::~GpuSiftMatcher() = default;
+GpuDescriptorMatcher::~GpuDescriptorMatcher() = default;
 
-std::vector<std::pair<int, int>> GpuSiftMatcher::match(int imageA, int imageB) {
+std::vector<std::pair<int, int>> GpuDescriptorMatcher::match(int imageA, int imageB) {
     auto& work = *impl_;
     const auto& a = work.images.at(imageA);
     const auto& b = work.images.at(imageB);
     if (a.rows == 0 || b.rows < 2) return {};
+    const int dimensions = work.dimensions;
     const int count = a.rows * b.rows;
     work.distances.reserve(count);
     work.forward.reserve(a.rows);
@@ -132,7 +139,7 @@ std::vector<std::pair<int, int>> GpuSiftMatcher::match(int imageA, int imageB) {
                          &alpha, b.descriptors.data(), dimensions, a.descriptors.data(), dimensions,
                          &beta, work.distances.data(), b.rows));
     addNorms<<<(count + 255) / 256, 256>>>(work.distances.data(), a.norms.data(), b.norms.data(), a.rows, b.rows);
-    forwardMatches<<<a.rows, threads>>>(work.distances.data(), b.rows, work.forward.data());
+    forwardMatches<<<a.rows, threads>>>(work.distances.data(), b.rows, work.forward.data(), work.ratio);
     reverseMatches<<<(b.rows + 255) / 256, 256>>>(work.distances.data(), a.rows, b.rows, work.reverse.data());
     gpu::check(cudaGetLastError(), "SIFT nearest neighbors");
     std::vector<int> forward(a.rows), reverse(b.rows);

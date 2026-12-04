@@ -1,0 +1,45 @@
+{
+  "datasets": "jet_hold/sets",
+  "baseline": "018f9fe",
+  "scoring": "Jetson inference; existing baseline and current outputs both evaluated on macOS with score_fast.py invoking score.py.",
+  "mean_before": 98.083,
+  "mean_after": 98.092,
+  "sets": [
+    {
+      "set": "burnt_warehouse",
+      "before": 97.65,
+      "after": 97.65,
+      "delta": 0.0
+    },
+    {
+      "set": "crossfit_gym",
+      "before": 98.86,
+      "after": 98.87,
+      "delta": 0.01
+    },
+    {
+      "set": "georgentor",
+      "before": 97.61,
+      "after": 97.62,
+      "delta": 0.01
+    },
+    {
+      "set": "hikers_cave",
+      "before": 97.15,
+      "after": 97.14,
+      "delta": -0.01
+    },
+    {
+      "set": "large_corridor",
+      "before": 98.66,
+      "after": 98.7,
+      "delta": 0.04
+    },
+    {
+      "set": "pine_attic",
+      "before": 98.57,
+      "after": 98.57,
+      "delta": 0.0
+    }
+  ]
+}

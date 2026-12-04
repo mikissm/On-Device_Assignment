@@ -108,7 +108,7 @@ __global__ void measureOverlaps(const Color *samples, const int2 *pairs, int pix
 __global__ void blend(const unsigned char *images, const float *vig, const Camera *cams,
                       const Color *gains, const SinCos *longitude, const SinCos *latitude,
                       Intrinsics k, int width, int pixels, int n,
-                      float power, bool cubic, bool exposureBlend, unsigned char *out, float *linear, float *weights) {
+                      float power, bool cubic, bool exposureBlend, bool trackNoise, unsigned char *out, float *linear, float *weights) {
     int p = blockIdx.x * blockDim.x + threadIdx.x;
     if (p >= pixels)
         return;
@@ -123,7 +123,7 @@ __global__ void blend(const unsigned char *images, const float *vig, const Camer
         float w = powf(edgeWeight(x, y, k), power) + 1.e-4f;
         Color c = cubic ? sampleCubic(images + size_t(i) * k.w * k.h * 3, vig, k, x, y)
                         : sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y);
-        acc.add(c, gains[i], w, vignetteAt(vig, k, x, y), exposureBlend);
+        acc.add(c, gains[i], w, vignetteAt(vig, k, x, y), exposureBlend, trackNoise);
         sum += w;
     }
     if (linear) {
@@ -136,7 +136,7 @@ __global__ void blend(const unsigned char *images, const float *vig, const Camer
         out[3 * p + 2] = encodeByte(acc.value.r, acc.weight.r);
     }
     if (weights)
-        weights[p] = sum;
+        weights[p] = trackNoise ? acc.noisePrecision() : sum;
 }
 
 __global__ void compareGray(const float *gray, Intrinsics k, const ReferencePixel *refs, int n,
@@ -238,7 +238,8 @@ std::unique_ptr<Similarity> gpuSimilarity(const cv::Mat &gray, Intrinsics k) {
 }
 
 cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
-                   int width, float power, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
+                   int width, float power, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains,
+                   WeightMap weightMap) {
     int n = images.size(), pixels = width * (width / 2);
     size_t imageBytes = size_t(k.w) * k.h * 3;
     DeviceBuffer<unsigned char> packed(imageBytes * n);
@@ -264,7 +265,7 @@ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera>
     DeviceBuffer<float> wsum(weights ? pixels : 0);
     blend<<<(pixels + threads - 1) / threads, threads>>>(packed.ptr, inverseVig.ptr, cams.ptr, gains.ptr,
                                                          gpuLon.ptr, gpuLat.ptr, k, width, pixels, n, power,
-                                                         (width == 4096), correctGains, output.ptr,
+                                                         (width == 4096), correctGains, weights && weightMap == WeightMap::NoisePrecision, output.ptr,
                                                          linear.ptr, wsum.ptr);
     check(cudaGetLastError(), "ERP blend");
     cv::Mat out(width / 2, width, finalGains ? CV_32FC3 : CV_8UC3);

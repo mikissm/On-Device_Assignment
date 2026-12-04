@@ -6,10 +6,10 @@
 #include <vector>
 
 namespace erp {
-class GpuSiftMatcher {
+class GpuDescriptorMatcher {
 public:
-    explicit GpuSiftMatcher(const std::vector<cv::Mat>& descriptors);
-    ~GpuSiftMatcher();
+    GpuDescriptorMatcher(const std::vector<cv::Mat>& descriptors, int dimensions, float ratio);
+    ~GpuDescriptorMatcher();
     std::vector<std::pair<int, int>> match(int imageA, int imageB);
 private:
     struct Impl;

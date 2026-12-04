@@ -125,7 +125,8 @@ static std::vector<Color> cpuGains(const std::vector<cv::Mat> &images, const std
 }
 
 cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d> &poses, double hfov,
-               int width, float power, bool gpu, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
+               int width, float power, bool gpu, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains,
+               WeightMap weightMap) {
     if (input.empty() || input.size() != poses.size())
         throw std::invalid_argument("render requires one pose per image");
     Intrinsics k = intrinsics(input.front().size(), hfov);
@@ -138,7 +139,7 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
         cams.push_back(camera(poses[i]));
     }
     if (gpu)
-        return renderCuda(images, cams, k, width, power, correctGains, weights, finalGains);
+        return renderCuda(images, cams, k, width, power, correctGains, weights, finalGains, weightMap);
     auto dirs = directions(width);
     auto vig = vignetteScale(k);
     auto gains =
@@ -159,7 +160,8 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
                         continue;
                     float w = std::pow(edgeWeight(u, v, k), power) + 1.e-4f;
                     Color c = sample(images[i].data, vig.data(), k, u, v);
-                    acc.add(c, gains[i], w, vignetteAt(vig.data(), k, u, v), correctGains);
+                    acc.add(c, gains[i], w, vignetteAt(vig.data(), k, u, v), correctGains,
+                            weights && weightMap == WeightMap::NoisePrecision);
                     sum += w;
                 }
                 if (finalGains) {
@@ -169,7 +171,7 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
                 } else out.ptr<cv::Vec3b>(y)[x] = {encodeByte(acc.value.b, acc.weight.b), encodeByte(acc.value.g, acc.weight.g),
                                             encodeByte(acc.value.r, acc.weight.r)};
                 if (weights)
-                    weights->ptr<float>(y)[x] = sum;
+                    weights->ptr<float>(y)[x] = weightMap == WeightMap::NoisePrecision ? acc.noisePrecision() : sum;
             }
     });
     return out;
@@ -180,7 +182,7 @@ namespace erp {
 namespace {
 // Suppress sub-grey-level noise in flat regions without smoothing local texture.
 // Longitude wraps, so both filtering stages see the opposite edge of the panorama.
-void denoiseFlatRegions(cv::Mat &pano) {
+void denoiseFlatRegions(cv::Mat &pano, const cv::Mat &precision) {
     constexpr int pad = 7;  // Gaussian radius 3 followed by a radius-4 local mean
     cv::Mat padded, image, luminance, blurred, energy, filtered;
     cv::copyMakeBorder(pano, padded, 0, 0, pad, pad, cv::BORDER_WRAP);
@@ -192,16 +194,20 @@ void denoiseFlatRegions(cv::Mat &pano) {
     cv::blur(energy, energy, {9, 9});
     cv::bilateralFilter(image, filtered, 5, 5.5, 1.1);
 
-    constexpr float noiseVariance = 1.2f * 1.2f;
+    constexpr float baseVariance = 1.2f * 1.2f;
     cv::parallel_for_(cv::Range(0, pano.rows), [&](const cv::Range &rows) {
         for (int y = rows.start; y < rows.end; ++y) {
             const auto *src = image.ptr<cv::Vec3f>(y) + pad;
             const auto *smooth = filtered.ptr<cv::Vec3f>(y) + pad;
             const float *localVariance = energy.ptr<float>(y) + pad;
+            const float *pixelPrecision = precision.ptr<float>(y);
             auto *out = pano.ptr<cv::Vec3f>(y);
             for (int x = 0; x < pano.cols; ++x) {
-                const float fraction = std::clamp((noiseVariance - localVariance[x]) /
-                                                  (0.75f * noiseVariance), 0.f, 1.f);
+                // More reliable overlapping views require less smoothing.
+                const float relativeVariance = std::clamp(1.22f / std::max(pixelPrecision[x], 0.5f), 0.4f, 2.2f);
+                const float noiseVariance = baseVariance * relativeVariance;
+                const float fraction = std::clamp((1.22f * noiseVariance - localVariance[x]) /
+                                                  (1.08f * noiseVariance), 0.f, 1.f);
                 out[x] = src[x] + (smooth[x] - src[x]) * fraction;
             }
         }
@@ -214,12 +220,16 @@ cv::Mat renderPanorama(const std::vector<cv::Mat> &images, const std::vector<cv:
     const int width = useGpu ? 4096 : 2048;
     std::vector<detail::Color> gains;
     const float featherPower = correctGains ? 0.12f : 0.7f;
-    cv::Mat out = detail::render(images, poses, hfov, width, featherPower, useGpu, correctGains, nullptr,
-                                 correctGains ? &gains : nullptr);
+    cv::Mat precision;
+    cv::Mat out = detail::render(images, poses, hfov, width, featherPower, useGpu, correctGains,
+                                 correctGains ? &precision : nullptr, correctGains ? &gains : nullptr,
+                                 detail::WeightMap::NoisePrecision);
     if (useGpu)
         cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
     if (correctGains) {
-        denoiseFlatRegions(out);
+        if (precision.size() != out.size())
+            cv::resize(precision, precision, out.size(), 0, 0, cv::INTER_AREA);
+        denoiseFlatRegions(out, precision);
         detail::restoreHighlights(out, images, poses, hfov, gains);
     }
     return out;

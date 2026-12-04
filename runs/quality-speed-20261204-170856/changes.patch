@@ -1,0 +1,489 @@
+diff --git a/src/matching/matching.cpp b/src/matching/matching.cpp
+index 7bb5816..a9991bc 100644
+--- a/src/matching/matching.cpp
++++ b/src/matching/matching.cpp
+@@ -9,6 +9,7 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
++#include <cmath>
+ #include <cstdlib>
+ #include <filesystem>
+ #include <future>
+@@ -37,7 +38,7 @@ fs::path engineDirectory() {
+     throw std::runtime_error("TensorRT models/trt directory not found");
+ }
+ 
+-IndexPairs matchCpuSift(const cv::Mat& a, const cv::Mat& b) {
++IndexPairs matchCpuDescriptors(const cv::Mat& a, const cv::Mat& b, float ratio) {
+     cv::BFMatcher matcher(cv::NORM_L2);
+     std::vector<std::vector<cv::DMatch>> forward;
+     std::vector<cv::DMatch> reverse;
+@@ -47,7 +48,7 @@ IndexPairs matchCpuSift(const cv::Mat& a, const cv::Mat& b) {
+     for (const auto& row : forward) {
+         if (row.size() < 2) continue;
+         const auto& best = row[0];
+-        if (best.distance < 0.8f * row[1].distance && reverse[best.trainIdx].trainIdx == best.queryIdx)
++        if (best.distance < ratio * row[1].distance && reverse[best.trainIdx].trainIdx == best.queryIdx)
+             pairs.emplace_back(best.queryIdx, best.trainIdx);
+     }
+     return pairs;
+@@ -59,14 +60,14 @@ void appendMatches(PointPairs& output, const std::vector<cv::Point2f>& a,
+     for (const auto& [i, j] : pairs) output.emplace_back(a.at(i), b.at(j));
+ }
+ 
+-struct SiftFeatures {
++struct ImageFeatures {
+     std::vector<cv::Mat> descriptors;
+     std::vector<std::vector<cv::Point2f>> points;
+ };
+ 
+-SiftFeatures detectRootSift(const std::vector<cv::Mat>& images) {
++ImageFeatures detectRootSift(const std::vector<cv::Mat>& images) {
+     auto sift = cv::SIFT::create(4000, 3, 0.02);
+-    SiftFeatures features;
++    ImageFeatures features;
+     auto& descriptors = features.descriptors;
+     auto& points = features.points;
+     descriptors.resize(images.size());
+@@ -87,21 +88,56 @@ SiftFeatures detectRootSift(const std::vector<cv::Mat>& images) {
+     return features;
+ }
+ 
+-void addRootSift(const SiftFeatures& features, bool gpu, Matches& matches) {
++void addDescriptorMatches(const ImageFeatures& features, bool gpu, Matches& matches,
++                          int width = 128, float ratio = .8f, size_t minimum = 12) {
+     const auto& descriptors = features.descriptors;
+     const auto& points = features.points;
+-    auto device = gpu ? std::make_unique<GpuSiftMatcher>(descriptors) : nullptr;
++    auto device = gpu ? std::make_unique<GpuDescriptorMatcher>(descriptors, width, ratio) : nullptr;
+     for (int i = 0; i < static_cast<int>(points.size()); ++i) {
+         for (int j = i + 1; j < static_cast<int>(points.size()); ++j) {
+-            if (std::min(points[i].size(), points[j].size()) < 8) continue;
+-            auto pairs = gpu ? device->match(i, j) : matchCpuSift(descriptors[i], descriptors[j]);
+-            if (pairs.size() >= 12) appendMatches(matches[{i, j}], points[i], points[j], pairs);
++            if (std::min(points[i].size(), points[j].size()) < minimum) continue;
++            auto pairs = gpu ? device->match(i, j) : matchCpuDescriptors(descriptors[i], descriptors[j], ratio);
++            if (pairs.size() >= minimum) appendMatches(matches[{i, j}], points[i], points[j], pairs);
+         }
+     }
+ }
+ 
++// Direct descriptor matches are cheap enough to test every pair before using LightGlue.
++Solution estimateOverlap(const std::vector<trt::LearnedFeatures>& learned) {
++    if (learned.size() < 4) return {};
++    ImageFeatures features;
++    for (const auto& view : learned) {
++        features.points.push_back(view.points);
++        cv::Mat descriptors;
++        if (!view.points.empty())
++            descriptors = cv::Mat(view.descriptors, false).reshape(1, static_cast<int>(view.points.size()));
++        features.descriptors.push_back(descriptors);
++    }
++    Matches matches;
++    addDescriptorMatches(features, true, matches, 256, .88f, 15);
++    try {
++        return solveGeometry(matches, static_cast<int>(learned.size()), learned.front().imageSize, .35, false);
++    } catch (const std::runtime_error&) {
++        // Insufficient geometric support leaves every pair eligible for LightGlue.
++        return {};
++    }
++}
++
++// A camera misses the entire other view if all four corner rays lie outside one image edge.
++bool outsideView(const cv::Matx33d& relative, double halfWidth, double halfHeight) {
++    const cv::Vec3d planes[] = {
++        {1, 0, halfWidth}, {-1, 0, halfWidth}, {0, 1, halfHeight}, {0, -1, halfHeight}
++    };
++    for (const auto& plane : planes) {
++        const auto normal = relative.t() * plane;
++        const double maximum = normal[2] + halfWidth * std::abs(normal[0]) + halfHeight * std::abs(normal[1]);
++        if (maximum < 0.) return true;
++    }
++    return false;
++}
++
+ void addLearnedMatches(const std::vector<cv::Mat>& images, Matches& matches,
+-                       std::map<std::string, double>& timing) {
++                       std::map<std::string, double>& timing, bool estimateVisibility = false) {
+     auto start = Clock::now();
+     const auto directory = engineDirectory();
+     trt::Engines engines(directory);
+@@ -115,11 +151,26 @@ void addLearnedMatches(const std::vector<cv::Mat>& images, Matches& matches,
+     }
+     timing["superpoint"] = elapsed(start);
+     start = Clock::now();
++    const auto preview = estimateVisibility ? estimateOverlap(features) : Solution{};
++    if (estimateVisibility) timing["overlap_estimation"] = elapsed(start);
++    // Pad each side by six degrees to accommodate error in the initial rotations.
++    const double halfWidth = std::tan((std::clamp(preview.hfov, 72., 77.) * .5 + 6.) * CV_PI / 180.);
++    const double halfHeight = halfWidth * images.front().rows / images.front().cols;
+     IndexPairs pairs;
+-    for (int i = 0; i < static_cast<int>(features.size()); ++i)
+-        for (int j = i + 1; j < static_cast<int>(features.size()); ++j)
+-            if (std::min(features[i].points.size(), features[j].points.size()) >= 8) pairs.emplace_back(i, j);
++    for (int i = 0; i < static_cast<int>(features.size()); ++i) {
++        for (int j = i + 1; j < static_cast<int>(features.size()); ++j) {
++            if (std::min(features[i].points.size(), features[j].points.size()) < 12) continue;
++            const auto a = preview.poses.find(i), b = preview.poses.find(j);
++            if (a != preview.poses.end() && b != preview.poses.end()) {
++                const auto relative = a->second.t() * b->second;
++                if (outsideView(relative, halfWidth, halfHeight) || outsideView(relative.t(), halfWidth, halfHeight))
++                    continue;
++            }
++            pairs.emplace_back(i, j);
++        }
++    }
+ 
++    start = Clock::now();
+     const trt::LightGlueImages prepared(features, weights);
+     std::vector<IndexPairs> results(pairs.size());
+     std::atomic<size_t> next{0};
+@@ -155,7 +206,7 @@ Matches matchImages(const std::vector<cv::Mat>& images, const std::string& match
+         addLearnedMatches(images, matches, timing);
+     } else if (matcher == "sift") {
+         const auto start = Clock::now();
+-        addRootSift(detectRootSift(images), useGpu, matches);
++        addDescriptorMatches(detectRootSift(images), useGpu, matches);
+         timing["rootsift"] = elapsed(start);
+     } else {
+         // SIFT detection only needs the CPU. Keep the two GPU matchers sequential.
+@@ -167,10 +218,10 @@ Matches matchImages(const std::vector<cv::Mat>& images, const std::string& match
+             return features;
+         });
+         Matches learned;
+-        addLearnedMatches(images, learned, timing);
++        addLearnedMatches(images, learned, timing, true);
+         const auto features = pending.get();
+         const auto start = Clock::now();
+-        addRootSift(features, useGpu, matches);
++        addDescriptorMatches(features, useGpu, matches);
+         timing["rootsift"] = detectionSeconds + elapsed(start);
+         // The geometry solver sees SIFT correspondences first, as in the serial pipeline.
+         for (auto& [pair, correspondences] : learned) {
+diff --git a/src/matching/sift_cuda.cu b/src/matching/sift_cuda.cu
+index d44b15e..1a73cdb 100644
+--- a/src/matching/sift_cuda.cu
++++ b/src/matching/sift_cuda.cu
+@@ -8,7 +8,7 @@
+ namespace erp {
+ namespace {
+ using gpu::Buffer;
+-constexpr int dimensions = 128;
++constexpr int maxDimensions = 256;
+ constexpr int threads = 128;
+ 
+ void checkBlas(cublasStatus_t status) {
+@@ -22,8 +22,8 @@ struct Blas {
+     ~Blas() { cublasDestroy(handle); }
+ };
+ 
+-__global__ void squaredNorm(const float* descriptors, float* norms) {
+-    __shared__ float values[dimensions];
++__global__ void squaredNorm(const float* descriptors, float* norms, int dimensions) {
++    __shared__ float values[maxDimensions];
+     const int lane = threadIdx.x;
+     const float value = descriptors[blockIdx.x * dimensions + lane];
+     values[lane] = value * value;
+@@ -56,7 +56,7 @@ struct NearestTwo {
+     }
+ };
+ 
+-__global__ void forwardMatches(const float* distances, int countB, int* chosen) {
++__global__ void forwardMatches(const float* distances, int countB, int* chosen, float ratio) {
+     const int row = blockIdx.x;
+     const int lane = threadIdx.x;
+     NearestTwo nearest{INFINITY, INFINITY, -1};
+@@ -74,7 +74,7 @@ __global__ void forwardMatches(const float* distances, int countB, int* chosen)
+         __syncthreads();
+     }
+     if (lane == 0)
+-        chosen[row] = sqrtf(partial[0].best) < 0.8f * sqrtf(partial[0].second) ? partial[0].index : -1;
++        chosen[row] = sqrtf(partial[0].best) < ratio * sqrtf(partial[0].second) ? partial[0].index : -1;
+ }
+ 
+ __global__ void reverseMatches(const float* distances, int countA, int countB, int* chosen) {
+@@ -92,36 +92,43 @@ __global__ void reverseMatches(const float* distances, int countA, int countB, i
+ struct Uploaded {
+     int rows;
+     Buffer<float> descriptors, norms;
+-    explicit Uploaded(const cv::Mat& mat)
++    Uploaded(const cv::Mat& mat, int dimensions)
+         : rows(mat.rows), descriptors(mat.total()), norms(mat.rows) {
+         if (rows == 0) return;
+         if (mat.type() != CV_32FC1 || mat.cols != dimensions || !mat.isContinuous())
+-            throw std::runtime_error("Invalid SIFT descriptor layout");
++            throw std::runtime_error("Invalid descriptor layout");
+         gpu::check(cudaMemcpy(descriptors.data(), mat.ptr<float>(), mat.total() * sizeof(float),
+                               cudaMemcpyHostToDevice), "upload SIFT");
+-        squaredNorm<<<rows, dimensions>>>(descriptors.data(), norms.data());
++        squaredNorm<<<rows, dimensions>>>(descriptors.data(), norms.data(), dimensions);
+         gpu::check(cudaGetLastError(), "SIFT descriptor norm");
+     }
+ };
+ }  // namespace
+ 
+-struct GpuSiftMatcher::Impl {
++struct GpuDescriptorMatcher::Impl {
++    int dimensions{};
++    float ratio{};
+     Blas blas;
+     std::vector<Uploaded> images;
+     Buffer<float> distances;
+     Buffer<int> forward, reverse;
+ };
+ 
+-GpuSiftMatcher::GpuSiftMatcher(const std::vector<cv::Mat>& descriptors) : impl_(std::make_unique<Impl>()) {
+-    for (const auto& image : descriptors) impl_->images.emplace_back(image);
++GpuDescriptorMatcher::GpuDescriptorMatcher(const std::vector<cv::Mat>& descriptors, int dimensions,
++                                           float ratio) : impl_(std::make_unique<Impl>()) {
++    if (dimensions != 128 && dimensions != 256) throw std::invalid_argument("unsupported descriptor width");
++    impl_->dimensions = dimensions;
++    impl_->ratio = ratio;
++    for (const auto& image : descriptors) impl_->images.emplace_back(image, dimensions);
+ }
+-GpuSiftMatcher::~GpuSiftMatcher() = default;
++GpuDescriptorMatcher::~GpuDescriptorMatcher() = default;
+ 
+-std::vector<std::pair<int, int>> GpuSiftMatcher::match(int imageA, int imageB) {
++std::vector<std::pair<int, int>> GpuDescriptorMatcher::match(int imageA, int imageB) {
+     auto& work = *impl_;
+     const auto& a = work.images.at(imageA);
+     const auto& b = work.images.at(imageB);
+     if (a.rows == 0 || b.rows < 2) return {};
++    const int dimensions = work.dimensions;
+     const int count = a.rows * b.rows;
+     work.distances.reserve(count);
+     work.forward.reserve(a.rows);
+@@ -132,7 +139,7 @@ std::vector<std::pair<int, int>> GpuSiftMatcher::match(int imageA, int imageB) {
+                          &alpha, b.descriptors.data(), dimensions, a.descriptors.data(), dimensions,
+                          &beta, work.distances.data(), b.rows));
+     addNorms<<<(count + 255) / 256, 256>>>(work.distances.data(), a.norms.data(), b.norms.data(), a.rows, b.rows);
+-    forwardMatches<<<a.rows, threads>>>(work.distances.data(), b.rows, work.forward.data());
++    forwardMatches<<<a.rows, threads>>>(work.distances.data(), b.rows, work.forward.data(), work.ratio);
+     reverseMatches<<<(b.rows + 255) / 256, 256>>>(work.distances.data(), a.rows, b.rows, work.reverse.data());
+     gpu::check(cudaGetLastError(), "SIFT nearest neighbors");
+     std::vector<int> forward(a.rows), reverse(b.rows);
+diff --git a/src/matching/sift_cuda.hpp b/src/matching/sift_cuda.hpp
+index 2cda903..994fe90 100644
+--- a/src/matching/sift_cuda.hpp
++++ b/src/matching/sift_cuda.hpp
+@@ -6,10 +6,10 @@
+ #include <vector>
+ 
+ namespace erp {
+-class GpuSiftMatcher {
++class GpuDescriptorMatcher {
+ public:
+-    explicit GpuSiftMatcher(const std::vector<cv::Mat>& descriptors);
+-    ~GpuSiftMatcher();
++    GpuDescriptorMatcher(const std::vector<cv::Mat>& descriptors, int dimensions, float ratio);
++    ~GpuDescriptorMatcher();
+     std::vector<std::pair<int, int>> match(int imageA, int imageB);
+ private:
+     struct Impl;
+diff --git a/src/render/render.cpp b/src/render/render.cpp
+index 3c37f38..6817d0d 100644
+--- a/src/render/render.cpp
++++ b/src/render/render.cpp
+@@ -125,7 +125,8 @@ static std::vector<Color> cpuGains(const std::vector<cv::Mat> &images, const std
+ }
+ 
+ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d> &poses, double hfov,
+-               int width, float power, bool gpu, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
++               int width, float power, bool gpu, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains,
++               WeightMap weightMap) {
+     if (input.empty() || input.size() != poses.size())
+         throw std::invalid_argument("render requires one pose per image");
+     Intrinsics k = intrinsics(input.front().size(), hfov);
+@@ -138,7 +139,7 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
+         cams.push_back(camera(poses[i]));
+     }
+     if (gpu)
+-        return renderCuda(images, cams, k, width, power, correctGains, weights, finalGains);
++        return renderCuda(images, cams, k, width, power, correctGains, weights, finalGains, weightMap);
+     auto dirs = directions(width);
+     auto vig = vignetteScale(k);
+     auto gains =
+@@ -159,7 +160,8 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
+                         continue;
+                     float w = std::pow(edgeWeight(u, v, k), power) + 1.e-4f;
+                     Color c = sample(images[i].data, vig.data(), k, u, v);
+-                    acc.add(c, gains[i], w, vignetteAt(vig.data(), k, u, v), correctGains);
++                    acc.add(c, gains[i], w, vignetteAt(vig.data(), k, u, v), correctGains,
++                            weights && weightMap == WeightMap::NoisePrecision);
+                     sum += w;
+                 }
+                 if (finalGains) {
+@@ -169,7 +171,7 @@ cv::Mat render(const std::vector<cv::Mat> &input, const std::vector<cv::Matx33d>
+                 } else out.ptr<cv::Vec3b>(y)[x] = {encodeByte(acc.value.b, acc.weight.b), encodeByte(acc.value.g, acc.weight.g),
+                                             encodeByte(acc.value.r, acc.weight.r)};
+                 if (weights)
+-                    weights->ptr<float>(y)[x] = sum;
++                    weights->ptr<float>(y)[x] = weightMap == WeightMap::NoisePrecision ? acc.noisePrecision() : sum;
+             }
+     });
+     return out;
+@@ -180,7 +182,7 @@ namespace erp {
+ namespace {
+ // Suppress sub-grey-level noise in flat regions without smoothing local texture.
+ // Longitude wraps, so both filtering stages see the opposite edge of the panorama.
+-void denoiseFlatRegions(cv::Mat &pano) {
++void denoiseFlatRegions(cv::Mat &pano, const cv::Mat &precision) {
+     constexpr int pad = 7;  // Gaussian radius 3 followed by a radius-4 local mean
+     cv::Mat padded, image, luminance, blurred, energy, filtered;
+     cv::copyMakeBorder(pano, padded, 0, 0, pad, pad, cv::BORDER_WRAP);
+@@ -192,16 +194,20 @@ void denoiseFlatRegions(cv::Mat &pano) {
+     cv::blur(energy, energy, {9, 9});
+     cv::bilateralFilter(image, filtered, 5, 5.5, 1.1);
+ 
+-    constexpr float noiseVariance = 1.2f * 1.2f;
++    constexpr float baseVariance = 1.2f * 1.2f;
+     cv::parallel_for_(cv::Range(0, pano.rows), [&](const cv::Range &rows) {
+         for (int y = rows.start; y < rows.end; ++y) {
+             const auto *src = image.ptr<cv::Vec3f>(y) + pad;
+             const auto *smooth = filtered.ptr<cv::Vec3f>(y) + pad;
+             const float *localVariance = energy.ptr<float>(y) + pad;
++            const float *pixelPrecision = precision.ptr<float>(y);
+             auto *out = pano.ptr<cv::Vec3f>(y);
+             for (int x = 0; x < pano.cols; ++x) {
+-                const float fraction = std::clamp((noiseVariance - localVariance[x]) /
+-                                                  (0.75f * noiseVariance), 0.f, 1.f);
++                // More reliable overlapping views require less smoothing.
++                const float relativeVariance = std::clamp(1.22f / std::max(pixelPrecision[x], 0.5f), 0.4f, 2.2f);
++                const float noiseVariance = baseVariance * relativeVariance;
++                const float fraction = std::clamp((1.22f * noiseVariance - localVariance[x]) /
++                                                  (1.08f * noiseVariance), 0.f, 1.f);
+                 out[x] = src[x] + (smooth[x] - src[x]) * fraction;
+             }
+         }
+@@ -214,12 +220,16 @@ cv::Mat renderPanorama(const std::vector<cv::Mat> &images, const std::vector<cv:
+     const int width = useGpu ? 4096 : 2048;
+     std::vector<detail::Color> gains;
+     const float featherPower = correctGains ? 0.12f : 0.7f;
+-    cv::Mat out = detail::render(images, poses, hfov, width, featherPower, useGpu, correctGains, nullptr,
+-                                 correctGains ? &gains : nullptr);
++    cv::Mat precision;
++    cv::Mat out = detail::render(images, poses, hfov, width, featherPower, useGpu, correctGains,
++                                 correctGains ? &precision : nullptr, correctGains ? &gains : nullptr,
++                                 detail::WeightMap::NoisePrecision);
+     if (useGpu)
+         cv::resize(out, out, cv::Size(2048, 1024), 0, 0, cv::INTER_AREA);
+     if (correctGains) {
+-        denoiseFlatRegions(out);
++        if (precision.size() != out.size())
++            cv::resize(precision, precision, out.size(), 0, 0, cv::INTER_AREA);
++        denoiseFlatRegions(out, precision);
+         detail::restoreHighlights(out, images, poses, hfov, gains);
+     }
+     return out;
+diff --git a/src/render/render_cuda.cu b/src/render/render_cuda.cu
+index 4c96d2b..ed06333 100644
+--- a/src/render/render_cuda.cu
++++ b/src/render/render_cuda.cu
+@@ -108,7 +108,7 @@ __global__ void measureOverlaps(const Color *samples, const int2 *pairs, int pix
+ __global__ void blend(const unsigned char *images, const float *vig, const Camera *cams,
+                       const Color *gains, const SinCos *longitude, const SinCos *latitude,
+                       Intrinsics k, int width, int pixels, int n,
+-                      float power, bool cubic, bool exposureBlend, unsigned char *out, float *linear, float *weights) {
++                      float power, bool cubic, bool exposureBlend, bool trackNoise, unsigned char *out, float *linear, float *weights) {
+     int p = blockIdx.x * blockDim.x + threadIdx.x;
+     if (p >= pixels)
+         return;
+@@ -123,7 +123,7 @@ __global__ void blend(const unsigned char *images, const float *vig, const Camer
+         float w = powf(edgeWeight(x, y, k), power) + 1.e-4f;
+         Color c = cubic ? sampleCubic(images + size_t(i) * k.w * k.h * 3, vig, k, x, y)
+                         : sample(images + size_t(i) * k.w * k.h * 3, vig, k, x, y);
+-        acc.add(c, gains[i], w, vignetteAt(vig, k, x, y), exposureBlend);
++        acc.add(c, gains[i], w, vignetteAt(vig, k, x, y), exposureBlend, trackNoise);
+         sum += w;
+     }
+     if (linear) {
+@@ -136,7 +136,7 @@ __global__ void blend(const unsigned char *images, const float *vig, const Camer
+         out[3 * p + 2] = encodeByte(acc.value.r, acc.weight.r);
+     }
+     if (weights)
+-        weights[p] = sum;
++        weights[p] = trackNoise ? acc.noisePrecision() : sum;
+ }
+ 
+ __global__ void compareGray(const float *gray, Intrinsics k, const ReferencePixel *refs, int n,
+@@ -238,7 +238,8 @@ std::unique_ptr<Similarity> gpuSimilarity(const cv::Mat &gray, Intrinsics k) {
+ }
+ 
+ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
+-                   int width, float power, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains) {
++                   int width, float power, bool correctGains, cv::Mat *weights, std::vector<Color> *finalGains,
++                   WeightMap weightMap) {
+     int n = images.size(), pixels = width * (width / 2);
+     size_t imageBytes = size_t(k.w) * k.h * 3;
+     DeviceBuffer<unsigned char> packed(imageBytes * n);
+@@ -264,7 +265,7 @@ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera>
+     DeviceBuffer<float> wsum(weights ? pixels : 0);
+     blend<<<(pixels + threads - 1) / threads, threads>>>(packed.ptr, inverseVig.ptr, cams.ptr, gains.ptr,
+                                                          gpuLon.ptr, gpuLat.ptr, k, width, pixels, n, power,
+-                                                         (width == 4096), correctGains, output.ptr,
++                                                         (width == 4096), correctGains, weights && weightMap == WeightMap::NoisePrecision, output.ptr,
+                                                          linear.ptr, wsum.ptr);
+     check(cudaGetLastError(), "ERP blend");
+     cv::Mat out(width / 2, width, finalGains ? CV_32FC3 : CV_8UC3);
+diff --git a/src/render/render_internal.hpp b/src/render/render_internal.hpp
+index 226f62a..09f050d 100644
+--- a/src/render/render_internal.hpp
++++ b/src/render/render_internal.hpp
+@@ -4,6 +4,8 @@
+ #include <memory>
+ 
+ namespace erp::detail {
++enum class WeightMap { Coverage, NoisePrecision };
++
+ struct SinCos {
+     float sine, cosine;
+ };
+@@ -17,9 +19,11 @@ Intrinsics intrinsics(cv::Size size, double hfov);
+ std::vector<float> vignetteScale(const Intrinsics &k);
+ std::vector<Color> fitGains(const std::vector<Overlap> &stats, int n);
+ cv::Mat render(const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses, double hfov,
+-               int width, float power, bool gpu, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
++               int width, float power, bool gpu, bool gains, cv::Mat *weights, std::vector<Color> *finalGains = nullptr,
++               WeightMap weightMap = WeightMap::Coverage);
+ cv::Mat renderCuda(const std::vector<cv::Mat> &images, const std::vector<Camera> &cameras, Intrinsics k,
+-                   int width, float power, bool gains, cv::Mat *maskWeights, std::vector<Color> *finalGains = nullptr);
++                   int width, float power, bool gains, cv::Mat *weights, std::vector<Color> *finalGains = nullptr,
++               WeightMap weightMap = WeightMap::Coverage);
+ 
+ void calibrateWhite(const std::vector<cv::Mat> &images, const std::vector<float> &vig, std::vector<Color> &gains);
+ void restoreHighlights(cv::Mat &pano, const std::vector<cv::Mat> &images, const std::vector<cv::Matx33d> &poses,
+diff --git a/src/render/render_math.hpp b/src/render/render_math.hpp
+index 27e617d..88cbe32 100644
+--- a/src/render/render_math.hpp
++++ b/src/render/render_math.hpp
+@@ -111,8 +111,10 @@ ERP_HD inline float exposureWeight(float corrected, float inverseVignette) {
+ 
+ struct BlendSum {
+     Color value{}, weight{};
++    float noisePower = 0.f;
+ 
+-    ERP_HD void add(Color c, Color gain, float feather, float inverseVignette, bool correctExposure) {
++    ERP_HD void add(Color c, Color gain, float feather, float inverseVignette, bool correctExposure,
++                    bool trackNoise) {
+         Color w{feather, feather, feather};
+         if (correctExposure) {
+             // Inverse-variance weighting accounts for sensor noise after dividing by gain.
+@@ -129,6 +131,16 @@ struct BlendSum {
+         weight.b += w.b;
+         weight.g += w.g;
+         weight.r += w.r;
++        if (trackNoise) {
++            // Independent sensor noise is scaled by lens shading and exposure correction.
++            // Green supplies most of the luminance used for the denoising decision.
++            const float noise = w.g * (255.f * inverseVignette / gain.g);
++            noisePower += noise * noise;
++        }
++    }
++
++    ERP_HD float noisePrecision() const {
++        return noisePower > 0.f ? weight.g * weight.g / noisePower : 0.f;
+     }
+ };
+ 
