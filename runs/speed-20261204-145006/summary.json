@@ -1,0 +1,197 @@
+{
+  "base_commit": "de9c2089aa391ad9fc55df49407190da1f84dad1",
+  "reference_scoring_run": "runs/quality-20261204-141051/summary.json",
+  "quality_verification": "SHA-256 equality of each optimized PNG with its previously scored PNG. Scores copied from that Jetson scoring run.",
+  "timing_method": "One fresh process per runner and set on the same Jetson; before-first and after-first alternate across the ten sets. Wall time includes PNG output and debug logging.",
+  "mean_quality": 99.044,
+  "mean_seconds": 10.11,
+  "mean_before_seconds": 13.852,
+  "mean_seconds_saved": 3.742,
+  "reduction_percent": 27.02,
+  "mean_matching_before_seconds": 10.126,
+  "mean_matching_after_seconds": 6.384,
+  "faster_sets": 10,
+  "identical_sets": 10,
+  "sets": [
+    {
+      "set": "t01",
+      "reference_sha256": "507f8ac43397c4cea068d1405e5f3e02111e192f22b656d739c655fbf2e9f6f0",
+      "before": {
+        "seconds": 14.0833,
+        "sha256": "507f8ac43397c4cea068d1405e5f3e02111e192f22b656d739c655fbf2e9f6f0",
+        "matching_seconds": 9.8628,
+        "registered": 21
+      },
+      "after": {
+        "seconds": 10.726,
+        "sha256": "507f8ac43397c4cea068d1405e5f3e02111e192f22b656d739c655fbf2e9f6f0",
+        "matching_seconds": 6.3724,
+        "registered": 21
+      },
+      "exact": true,
+      "score": 98.82
+    },
+    {
+      "set": "t02",
+      "reference_sha256": "31d508c77a508f9a30b357d2387060250d8f10f6488da47e93bec5880204514c",
+      "after": {
+        "seconds": 9.5596,
+        "sha256": "31d508c77a508f9a30b357d2387060250d8f10f6488da47e93bec5880204514c",
+        "matching_seconds": 5.9462,
+        "registered": 24
+      },
+      "before": {
+        "seconds": 13.0239,
+        "sha256": "31d508c77a508f9a30b357d2387060250d8f10f6488da47e93bec5880204514c",
+        "matching_seconds": 9.4573,
+        "registered": 24
+      },
+      "exact": true,
+      "score": 99.22
+    },
+    {
+      "set": "t03",
+      "reference_sha256": "4ee5aa84a47f328cae338fffc847d89ff38783688e339a2bae9a9f656413626e",
+      "before": {
+        "seconds": 13.218,
+        "sha256": "4ee5aa84a47f328cae338fffc847d89ff38783688e339a2bae9a9f656413626e",
+        "matching_seconds": 9.8364,
+        "registered": 24
+      },
+      "after": {
+        "seconds": 9.3527,
+        "sha256": "4ee5aa84a47f328cae338fffc847d89ff38783688e339a2bae9a9f656413626e",
+        "matching_seconds": 5.9703,
+        "registered": 24
+      },
+      "exact": true,
+      "score": 99.06
+    },
+    {
+      "set": "t04",
+      "reference_sha256": "2543d5cfaa6f9e1fa4f6ca0d21bb649a92e69e1c3fe6c989f1017fe6bb88a94b",
+      "after": {
+        "seconds": 9.5156,
+        "sha256": "2543d5cfaa6f9e1fa4f6ca0d21bb649a92e69e1c3fe6c989f1017fe6bb88a94b",
+        "matching_seconds": 6.1699,
+        "registered": 24
+      },
+      "before": {
+        "seconds": 13.1224,
+        "sha256": "2543d5cfaa6f9e1fa4f6ca0d21bb649a92e69e1c3fe6c989f1017fe6bb88a94b",
+        "matching_seconds": 9.6944,
+        "registered": 24
+      },
+      "exact": true,
+      "score": 99.16
+    },
+    {
+      "set": "t05",
+      "reference_sha256": "eac39b1fb9aeb371e9a6112b1c6ea85d46873034109d9ae27040c41ead4f18b0",
+      "before": {
+        "seconds": 13.4811,
+        "sha256": "eac39b1fb9aeb371e9a6112b1c6ea85d46873034109d9ae27040c41ead4f18b0",
+        "matching_seconds": 9.8642,
+        "registered": 24
+      },
+      "after": {
+        "seconds": 10.0608,
+        "sha256": "eac39b1fb9aeb371e9a6112b1c6ea85d46873034109d9ae27040c41ead4f18b0",
+        "matching_seconds": 6.2217,
+        "registered": 24
+      },
+      "exact": true,
+      "score": 99.27
+    },
+    {
+      "set": "t06",
+      "reference_sha256": "7d11bbb665605b1b64587e972b1d590305c3c2d4ce0fdff0deae728aa8718024",
+      "after": {
+        "seconds": 10.075,
+        "sha256": "7d11bbb665605b1b64587e972b1d590305c3c2d4ce0fdff0deae728aa8718024",
+        "matching_seconds": 6.3734,
+        "registered": 23
+      },
+      "before": {
+        "seconds": 13.7787,
+        "sha256": "7d11bbb665605b1b64587e972b1d590305c3c2d4ce0fdff0deae728aa8718024",
+        "matching_seconds": 10.0174,
+        "registered": 23
+      },
+      "exact": true,
+      "score": 98.78
+    },
+    {
+      "set": "t07",
+      "reference_sha256": "1618c48cdf572e32ef7f4e285f86805a314aae21f29789a13cf13632e519ac51",
+      "before": {
+        "seconds": 15.3056,
+        "sha256": "1618c48cdf572e32ef7f4e285f86805a314aae21f29789a13cf13632e519ac51",
+        "matching_seconds": 10.9614,
+        "registered": 23
+      },
+      "after": {
+        "seconds": 11.5284,
+        "sha256": "1618c48cdf572e32ef7f4e285f86805a314aae21f29789a13cf13632e519ac51",
+        "matching_seconds": 7.1632,
+        "registered": 23
+      },
+      "exact": true,
+      "score": 98.91
+    },
+    {
+      "set": "t08",
+      "reference_sha256": "0fd801d22e35dea98a16149ac8f779ebd5f35e2305deec24943702781e70a01a",
+      "after": {
+        "seconds": 9.6841,
+        "sha256": "0fd801d22e35dea98a16149ac8f779ebd5f35e2305deec24943702781e70a01a",
+        "matching_seconds": 6.4063,
+        "registered": 24
+      },
+      "before": {
+        "seconds": 13.6426,
+        "sha256": "0fd801d22e35dea98a16149ac8f779ebd5f35e2305deec24943702781e70a01a",
+        "matching_seconds": 10.1987,
+        "registered": 24
+      },
+      "exact": true,
+      "score": 99.11
+    },
+    {
+      "set": "t09",
+      "reference_sha256": "86deceafeaced90da947efbb68c15bb2e47e3a288f8d34284f8b3539806a6e6e",
+      "before": {
+        "seconds": 13.621,
+        "sha256": "86deceafeaced90da947efbb68c15bb2e47e3a288f8d34284f8b3539806a6e6e",
+        "matching_seconds": 9.877,
+        "registered": 24
+      },
+      "after": {
+        "seconds": 9.618,
+        "sha256": "86deceafeaced90da947efbb68c15bb2e47e3a288f8d34284f8b3539806a6e6e",
+        "matching_seconds": 5.9696,
+        "registered": 24
+      },
+      "exact": true,
+      "score": 99.09
+    },
+    {
+      "set": "t10",
+      "reference_sha256": "5e5d230ec4fdce674b51a30db7491fc68ef45634724dfcf3049a5c668e1d9711",
+      "after": {
+        "seconds": 10.977,
+        "sha256": "5e5d230ec4fdce674b51a30db7491fc68ef45634724dfcf3049a5c668e1d9711",
+        "matching_seconds": 7.2488,
+        "registered": 24
+      },
+      "before": {
+        "seconds": 15.2456,
+        "sha256": "5e5d230ec4fdce674b51a30db7491fc68ef45634724dfcf3049a5c668e1d9711",
+        "matching_seconds": 11.4949,
+        "registered": 24
+      },
+      "exact": true,
+      "score": 99.02
+    }
+  ]
+}

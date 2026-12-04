@@ -1,0 +1,108 @@
+{
+  "cmd": "./build/run_s2 --images \"{images}\" --out \"{out}\"",
+  "limit_s": 300.0,
+  "mean_seconds": 9.91,
+  "sets": [
+    {
+      "set": "t01",
+      "seconds": 10.92,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 40.341,
+      "lpips": 0.0118,
+      "tilt_deg": 0.222,
+      "score": 98.82
+    },
+    {
+      "set": "t02",
+      "seconds": 9.22,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 42.886,
+      "lpips": 0.0078,
+      "tilt_deg": 0.86,
+      "score": 99.22
+    },
+    {
+      "set": "t03",
+      "seconds": 9.58,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 42.325,
+      "lpips": 0.0094,
+      "tilt_deg": 0.575,
+      "score": 99.06
+    },
+    {
+      "set": "t04",
+      "seconds": 9.16,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 44.21,
+      "lpips": 0.0084,
+      "tilt_deg": 0.545,
+      "score": 99.16
+    },
+    {
+      "set": "t05",
+      "seconds": 10.06,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 42.923,
+      "lpips": 0.0073,
+      "tilt_deg": 0.694,
+      "score": 99.27
+    },
+    {
+      "set": "t06",
+      "seconds": 9.63,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 42.082,
+      "lpips": 0.0122,
+      "tilt_deg": 0.346,
+      "score": 98.78
+    },
+    {
+      "set": "t07",
+      "seconds": 11.03,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 35.721,
+      "lpips": 0.0109,
+      "tilt_deg": 0.728,
+      "score": 98.91
+    },
+    {
+      "set": "t08",
+      "seconds": 9.28,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 43.224,
+      "lpips": 0.0089,
+      "tilt_deg": 1.05,
+      "score": 99.11
+    },
+    {
+      "set": "t09",
+      "seconds": 9.51,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 45.322,
+      "lpips": 0.0091,
+      "tilt_deg": 0.437,
+      "score": 99.09
+    },
+    {
+      "set": "t10",
+      "seconds": 10.72,
+      "status": "ok",
+      "killed_leftover_processes": 1,
+      "psnr": 41.224,
+      "lpips": 0.0098,
+      "tilt_deg": 0.986,
+      "score": 99.02
+    }
+  ],
+  "mean_quality": 99.04
+}

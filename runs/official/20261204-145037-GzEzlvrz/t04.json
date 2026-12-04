@@ -1,0 +1,51 @@
+{
+  "pred": "/home/robit-on/On-Device_Assignment/On-Device_Assignment/runs/official/20261204-145037-GzEzlvrz/t04.png",
+  "set": "/home/robit-on/On-Device_Assignment/On-Device_Assignment/data/Jetson ERP/sets/t04",
+  "size_ok": true,
+  "align_yaw_deg": 359.535,
+  "align_pitch_deg": -0.114,
+  "align_roll_deg": -0.533,
+  "align_ncc": 0.9991,
+  "tilt_deg": 0.545,
+  "tilt_ok": true,
+  "gain_bgr": [
+    1.0019,
+    0.9885,
+    0.9878
+  ],
+  "seam_ratio": 0.885,
+  "seam_hint_ok": true,
+  "psnr": 44.21,
+  "lpips": 0.0084,
+  "ssim_ref": 0.9907,
+  "faces": {
+    "front": {
+      "psnr": 43.63,
+      "lpips": 0.0102
+    },
+    "right": {
+      "psnr": 46.15,
+      "lpips": 0.0067
+    },
+    "back": {
+      "psnr": 44.5,
+      "lpips": 0.0095
+    },
+    "left": {
+      "psnr": 43.19,
+      "lpips": 0.0096
+    },
+    "top": {
+      "psnr": 45.13,
+      "lpips": 0.0043
+    },
+    "bottom": {
+      "psnr": 43.12,
+      "lpips": 0.011
+    }
+  },
+  "passed": true,
+  "score_psnr": 50.0,
+  "score_lpips": 49.16,
+  "score": 99.16
+}

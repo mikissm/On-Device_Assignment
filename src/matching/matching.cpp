@@ -59,10 +59,18 @@ void appendMatches(PointPairs& output, const std::vector<cv::Point2f>& a,
     for (const auto& [i, j] : pairs) output.emplace_back(a.at(i), b.at(j));
 }
 
-void addRootSift(const std::vector<cv::Mat>& images, bool gpu, Matches& matches) {
+struct SiftFeatures {
+    std::vector<cv::Mat> descriptors;
+    std::vector<std::vector<cv::Point2f>> points;
+};
+
+SiftFeatures detectRootSift(const std::vector<cv::Mat>& images) {
     auto sift = cv::SIFT::create(4000, 3, 0.02);
-    std::vector<cv::Mat> descriptors(images.size());
-    std::vector<std::vector<cv::Point2f>> points(images.size());
+    SiftFeatures features;
+    auto& descriptors = features.descriptors;
+    auto& points = features.points;
+    descriptors.resize(images.size());
+    points.resize(images.size());
     for (size_t i = 0; i < images.size(); ++i) {
         cv::Mat gray;
         cv::cvtColor(images[i], gray, cv::COLOR_BGR2GRAY);
@@ -76,9 +84,15 @@ void addRootSift(const std::vector<cv::Mat>& images, bool gpu, Matches& matches)
         }
         cv::sqrt(descriptors[i], descriptors[i]);
     }
+    return features;
+}
+
+void addRootSift(const SiftFeatures& features, bool gpu, Matches& matches) {
+    const auto& descriptors = features.descriptors;
+    const auto& points = features.points;
     auto device = gpu ? std::make_unique<GpuSiftMatcher>(descriptors) : nullptr;
-    for (int i = 0; i < static_cast<int>(images.size()); ++i) {
-        for (int j = i + 1; j < static_cast<int>(images.size()); ++j) {
+    for (int i = 0; i < static_cast<int>(points.size()); ++i) {
+        for (int j = i + 1; j < static_cast<int>(points.size()); ++j) {
             if (std::min(points[i].size(), points[j].size()) < 8) continue;
             auto pairs = gpu ? device->match(i, j) : matchCpuSift(descriptors[i], descriptors[j]);
             if (pairs.size() >= 12) appendMatches(matches[{i, j}], points[i], points[j], pairs);
@@ -106,15 +120,16 @@ void addLearnedMatches(const std::vector<cv::Mat>& images, Matches& matches,
         for (int j = i + 1; j < static_cast<int>(features.size()); ++j)
             if (std::min(features[i].points.size(), features[j].points.size()) >= 8) pairs.emplace_back(i, j);
 
+    const trt::LightGlueImages prepared(features, weights);
     std::vector<IndexPairs> results(pairs.size());
     std::atomic<size_t> next{0};
     auto matchPairs = [&] {
-        trt::LightGlueMatcher matcher(engines, weights);
+        trt::LightGlueMatcher matcher(engines, weights, prepared);
         for (;;) {
             const size_t k = next.fetch_add(1);
             if (k >= pairs.size()) return;
             const auto [i, j] = pairs[k];
-            results[k] = matcher.match(features[i], features[j]);
+            results[k] = matcher.match(i, j);
         }
     };
     std::vector<std::future<void>> tasks;
@@ -136,12 +151,33 @@ Matches matchImages(const std::vector<cv::Mat>& images, const std::string& match
         throw std::invalid_argument("unknown matcher: " + matcher);
     if (!useGpu && matcher != "sift") throw std::invalid_argument("TensorRT requires CUDA");
     Matches matches;
-    if (matcher != "lightglue") {
-        auto start = Clock::now();
-        addRootSift(images, useGpu, matches);
+    if (matcher == "lightglue") {
+        addLearnedMatches(images, matches, timing);
+    } else if (matcher == "sift") {
+        const auto start = Clock::now();
+        addRootSift(detectRootSift(images), useGpu, matches);
         timing["rootsift"] = elapsed(start);
+    } else {
+        // SIFT detection only needs the CPU. Keep the two GPU matchers sequential.
+        double detectionSeconds = 0.;
+        auto pending = std::async(std::launch::async, [&] {
+            const auto start = Clock::now();
+            auto features = detectRootSift(images);
+            detectionSeconds = elapsed(start);
+            return features;
+        });
+        Matches learned;
+        addLearnedMatches(images, learned, timing);
+        const auto features = pending.get();
+        const auto start = Clock::now();
+        addRootSift(features, useGpu, matches);
+        timing["rootsift"] = detectionSeconds + elapsed(start);
+        // The geometry solver sees SIFT correspondences first, as in the serial pipeline.
+        for (auto& [pair, correspondences] : learned) {
+            auto& combined = matches[pair];
+            combined.insert(combined.end(), correspondences.begin(), correspondences.end());
+        }
     }
-    if (matcher != "sift") addLearnedMatches(images, matches, timing);
     return matches;
 }
 }  // namespace erp

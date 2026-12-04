@@ -232,24 +232,29 @@ __global__ void mutualPairs(int nA, int nB, const int* bestB, const int* bestA, 
     output[i]=make_int2(origA[i], matched ? origB[j] : -1);
 }
 
+struct DeviceFeatures {
+    int count{};
+    const float* descriptors{};
+    const float* encoding{};
+    const int* original{};
+};
+
 struct Side {
     int count{};
     Buffer<float> desc{maxPoints*dim}, nextDesc{maxPoints*dim};
     Buffer<float> encoding{2*maxPoints*headDim}, nextEncoding{2*maxPoints*headDim};
-    Buffer<float2> point{maxPoints}, softmax{maxPoints};
+    Buffer<float2> softmax{maxPoints};
     Buffer<int> original{maxPoints}, nextOriginal{maxPoints}, selection{maxPoints};
     Buffer<int> uncertain{maxPoints}, keep{maxPoints}, best{maxPoints};
     Buffer<float> certainty{maxPoints};
 
-    void upload(const LearnedFeatures& f, const float* positionWeight, cudaStream_t stream) {
-        static_assert(sizeof(cv::Point2f)==sizeof(float2));
-        count=static_cast<int>(f.points.size());
-        check(cudaMemcpyAsync(point.data(), f.points.data(), count*sizeof(float2),
-                              cudaMemcpyHostToDevice, stream), "upload LightGlue points");
-        check(cudaMemcpyAsync(desc.data(),f.descriptors.data(),count*dim*sizeof(float),
-                              cudaMemcpyHostToDevice,stream), "upload LightGlue descriptors");
-        encodePositions<<<count,32,0,stream>>>(point.data(),count,f.imageSize.width,f.imageSize.height,
-                                              positionWeight,encoding.data(),original.data());
+    const float* activeEncoding{};
+    const int* activeOriginal{};
+
+    void begin(const DeviceFeatures& image) {
+        count = image.count;
+        activeEncoding = image.encoding;
+        activeOriginal = image.original;
     }
 
     void evaluate(Head head, int pruneAbove, float minMatch, Count* stats, cudaStream_t stream) {
@@ -260,11 +265,13 @@ struct Side {
 
     void compact(int remaining,cudaStream_t stream) {
         if (remaining == count || remaining == 0) { count=remaining; return; }
-        gatherTokens<<<remaining,dim,0,stream>>>(selection.data(),remaining,count,desc.data(),encoding.data(),
-            original.data(),nextDesc.data(),nextEncoding.data(),nextOriginal.data());
+        gatherTokens<<<remaining,dim,0,stream>>>(selection.data(),remaining,count,desc.data(),activeEncoding,
+            activeOriginal,nextDesc.data(),nextEncoding.data(),nextOriginal.data());
         std::swap(desc,nextDesc);
         std::swap(encoding,nextEncoding);
         std::swap(original,nextOriginal);
+        activeEncoding = encoding.data();
+        activeOriginal = original.data();
         count=remaining;
     }
 
@@ -315,8 +322,55 @@ struct LightGlueWeights::Impl {
     }
 };
 
+struct LightGlueImages::Impl {
+    std::vector<DeviceFeatures> views;
+    Buffer<float> descriptors, encoding;
+    Buffer<int> original;
+
+    Impl(const std::vector<LearnedFeatures>& images, const float* positionWeight) {
+        size_t total = 0, largest = 0;
+        for (const auto& image : images) {
+            const size_t n = image.points.size();
+            if (n > maxPoints || image.descriptors.size() != n*dim ||
+                image.imageSize.width <= 0 || image.imageSize.height <= 0)
+                throw std::invalid_argument("invalid LightGlue feature dimensions");
+            total += n;
+            largest = std::max(largest, n);
+        }
+        views.resize(images.size());
+        if (total == 0) return;
+        descriptors.reserve(total*dim);
+        encoding.reserve(total*2*headDim);
+        original.reserve(total);
+        Buffer<float2> points(largest);
+        static_assert(sizeof(cv::Point2f) == sizeof(float2));
+
+        size_t offset = 0;
+        for (size_t i = 0; i < images.size(); ++i) {
+            const auto& image = images[i];
+            const int n = static_cast<int>(image.points.size());
+            if (!n) continue;
+            float* desc = descriptors.data() + offset*dim;
+            float* enc = encoding.data() + offset*2*headDim;
+            int* indices = original.data() + offset;
+            check(cudaMemcpyAsync(points.data(), image.points.data(), n*sizeof(float2),
+                                  cudaMemcpyHostToDevice), "upload LightGlue points");
+            check(cudaMemcpyAsync(desc, image.descriptors.data(), n*dim*sizeof(float),
+                                  cudaMemcpyHostToDevice), "upload LightGlue descriptors");
+            encodePositions<<<n,32>>>(points.data(), n, image.imageSize.width, image.imageSize.height,
+                                      positionWeight, enc, indices);
+            check(cudaGetLastError(), "encode LightGlue positions");
+            views[i] = {n, desc, enc, indices};
+            offset += n;
+        }
+        // All three matcher streams may read these buffers as soon as construction returns.
+        check(cudaStreamSynchronize(nullptr), "prepare LightGlue images");
+    }
+};
+
 struct LightGlueMatcher::Impl {
     const LightGlueWeights::Impl& weights;
+    const LightGlueImages::Impl& images;
     Execution execution;
     cudaStream_t stream;
     Blas blas;
@@ -325,8 +379,8 @@ struct LightGlueMatcher::Impl {
     Buffer<float> sim{maxPoints*maxPoints}, simT{maxPoints*maxPoints}, logScore{maxPoints};
     Buffer<int2> pairs{maxPoints};
 
-    Impl(Engines& engines, const LightGlueWeights::Impl& w) :
-        weights(w),execution(engines),stream(execution.stream()),blas(stream) {}
+    Impl(Engines& engines, const LightGlueWeights::Impl& w, const LightGlueImages::Impl& prepared) :
+        weights(w),images(prepared),execution(engines),stream(execution.stream()),blas(stream) {}
 
     std::vector<std::pair<int,int>> assign(Head head) {
         a.project(head,blas.value,stream); b.project(head,blas.value,stream);
@@ -342,7 +396,7 @@ struct LightGlueMatcher::Impl {
         bestAssignment<<<b.count,threads,0,stream>>>(simT.data(),a.count,b.softmax.data(),a.softmax.data(),
             b.certainty.data(),a.certainty.data(),b.best.data(),nullptr);
         mutualPairs<<<(a.count+threads-1)/threads,threads,0,stream>>>(a.count,b.count,
-            a.best.data(),b.best.data(),logScore.data(),weights.minScore,a.original.data(),b.original.data(),pairs.data());
+            a.best.data(),b.best.data(),logScore.data(),weights.minScore,a.activeOriginal,b.activeOriginal,pairs.data());
         std::vector<int2> found(a.count);
         check(cudaMemcpyAsync(found.data(),pairs.data(),a.count*sizeof(int2),cudaMemcpyDeviceToHost,stream),
               "read LightGlue pair indices");
@@ -352,18 +406,18 @@ struct LightGlueMatcher::Impl {
         return result;
     }
 
-    std::vector<std::pair<int,int>> match(const LearnedFeatures& first, const LearnedFeatures& second) {
-        for(const auto* f:{&first,&second}) {
-            if (f->points.size()>maxPoints || f->descriptors.size()!=f->points.size()*dim ||
-                f->imageSize.width<=0 || f->imageSize.height<=0)
-                throw std::invalid_argument("invalid LightGlue feature dimensions");
-        }
-        if (first.points.empty() || second.points.empty()) return {};
-        a.upload(first,weights.position,stream); b.upload(second,weights.position,stream);
+    std::vector<std::pair<int,int>> match(int first, int second) {
+        const auto& left = images.views.at(first);
+        const auto& right = images.views.at(second);
+        if (!left.count || !right.count) return {};
+        a.begin(left); b.begin(right);
         int total=a.count+b.count;
         for(int layer=0;layer<numLayers;++layer) {
-            execution.lightGlue(layer,a.count,b.count,a.desc.data(),b.desc.data(),a.encoding.data(),
-                                b.encoding.data(),a.nextDesc.data(),b.nextDesc.data());
+            // Layer zero reads shared inputs. All layer outputs and pruning buffers are private.
+            const float* descA = layer == 0 ? left.descriptors : a.desc.data();
+            const float* descB = layer == 0 ? right.descriptors : b.desc.data();
+            execution.lightGlue(layer,a.count,b.count,descA,descB,a.activeEncoding,
+                                b.activeEncoding,a.nextDesc.data(),b.nextDesc.data());
             std::swap(a.desc,a.nextDesc); std::swap(b.desc,b.nextDesc);
             Head head=weights.heads[layer];
             if(layer==numLayers-1) return assign(head);
@@ -384,9 +438,13 @@ struct LightGlueMatcher::Impl {
 
 LightGlueWeights::LightGlueWeights(const std::filesystem::path& path) : impl_(new Impl(path)) {}
 LightGlueWeights::~LightGlueWeights() = default;
-LightGlueMatcher::LightGlueMatcher(Engines& e,const LightGlueWeights& w) : impl_(new Impl(e,*w.impl_)) {}
+LightGlueImages::LightGlueImages(const std::vector<LearnedFeatures>& features, const LightGlueWeights& w)
+    : impl_(new Impl(features,w.impl_->position)) {}
+LightGlueImages::~LightGlueImages() = default;
+LightGlueMatcher::LightGlueMatcher(Engines& e,const LightGlueWeights& w,const LightGlueImages& images)
+    : impl_(new Impl(e,*w.impl_,*images.impl_)) {}
 LightGlueMatcher::~LightGlueMatcher() = default;
-std::vector<std::pair<int,int>> LightGlueMatcher::match(const LearnedFeatures& a,const LearnedFeatures& b) {
+std::vector<std::pair<int,int>> LightGlueMatcher::match(int a,int b) {
     return impl_->match(a,b);
 }
 } // namespace erp::trt
